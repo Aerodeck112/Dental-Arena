@@ -977,3 +977,11 @@ din copia bazei de date nu mai pot fi citite.
 - Raport încasări: „Planuri de tratament pe medic” (după medicul planului, clinica și filtrul de
   medic): întocmite (`created_at`), acceptate (`accepted_at` sau `activated_at`) și finalizate
   (`finished_at`, nou în 036) în perioadă; pe ecran, în PDF și în Excel.
+
+## Calculatorul ținut minte pe fiecare cont; ieșirea automată după 8 ore (decembrie 2026)
+
+- Cookie-ul calculatorului ținut minte e acum unul pe cont (`da_dispozitiv_<id>`): pe un calculator
+  folosit de mai mulți (recepția, medicii), bifa unui cont o ștergea pe a celuilalt și se cerea iar
+  codul. Cookie-ul vechi, comun, e încă primit.
+- Ieșirea automată după inactivitate: implicit 8 ore (era o oră); migrarea
+  `037_idle_eight_hours.php` trece regula salvată de la 60 la 480 de minute (alte valori rămân).

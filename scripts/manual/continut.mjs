@@ -42,7 +42,7 @@ ${pasi([
   `Deschideți <span class="adresa-inline">dentalarena.ro/admin</span>.`,
   `Scrieți adresa de e-mail și parola primite de la administrator, apoi apăsați ${b("Intrați")}.`,
   `La prima intrare, panoul vă duce la ${b("Contul meu")}: alegeți o parolă a dumneavoastră (cel puțin 10 caractere). De acum intrați cu ea.`,
-  `Dacă aveți <strong>dubla autentificare</strong>, după parolă panoul cere <strong>codul de 6 cifre</strong> din aplicația de pe telefon (Google Authenticator, Microsoft Authenticator). Pe calculatorul clinicii puteți bifa ${b("Țineți minte acest calculator")}: nu mai cere codul un timp (de obicei 30 de zile).`,
+  `Dacă aveți <strong>dubla autentificare</strong>, după parolă panoul cere <strong>codul de 6 cifre</strong> din aplicația de pe telefon (Google Authenticator, Microsoft Authenticator). Pe calculatorul clinicii puteți bifa ${b("Țineți minte acest calculator")}: nu mai cere codul un timp (de obicei 30 de zile). Fiecare om al echipei bifează pentru contul lui, pe același calculator. Bifa ține minte calculatorul, nu vă ține în panou: după 8 ore fără niciun clic (sau cât stabilește VITIM) panoul vă scoate și intrați din nou doar cu parola, fără cod.`,
 ])}
 ${sfat("După 10 încercări greșite în 15 minute (parolă sau cod), intrarea se blochează pentru un sfert de oră. Dacă ați uitat parola, suportul tehnic (VITIM) vă pune una nouă de început.")}
 <h3>Dubla autentificare</h3>

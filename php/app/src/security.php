@@ -12,8 +12,9 @@ const SECURITY_DEFAULTS = [
     'doi_factori' => 'administratori',
     // A computer that asks no code for so many days (0: the code at every login).
     'tine_minte_zile' => 30,
-    // Signed out after so many minutes without any click (0: never, only when the browser closes).
-    'inactivitate_minute' => 60,
+    // Signed out after so many minutes without any click (0: never, only when the browser closes):
+    // a working day, so that a doctor at a long intervention finds the panel still open.
+    'inactivitate_minute' => 480,
     'parola_min' => 10,
 ];
 const TOTP_ISSUER = 'Dental Arena';
@@ -27,7 +28,7 @@ function security_settings(): array
     $s = array_merge(SECURITY_DEFAULTS, is_array($s) ? $s : []);
     $s['doi_factori'] = in_array($s['doi_factori'], ['toti', 'administratori', 'optional'], true) ? $s['doi_factori'] : 'administratori';
     $s['tine_minte_zile'] = in_array((int) $s['tine_minte_zile'], [0, 1, 7, 30], true) ? (int) $s['tine_minte_zile'] : 30;
-    $s['inactivitate_minute'] = in_array((int) $s['inactivitate_minute'], [0, 15, 30, 60, 120, 240, 480], true) ? (int) $s['inactivitate_minute'] : 60;
+    $s['inactivitate_minute'] = in_array((int) $s['inactivitate_minute'], [0, 15, 30, 60, 120, 240, 480], true) ? (int) $s['inactivitate_minute'] : 480;
     $s['parola_min'] = in_array((int) $s['parola_min'], [10, 12, 14, 16], true) ? (int) $s['parola_min'] : 10;
     return $s;
 }
@@ -155,6 +156,15 @@ function recovery_codes_left(array $user): int
 
 // ── Remembered computers ─────────────────────────────────────────────────────────────────
 
+/**
+ * The cookie of a remembered computer, one per account: a computer of the clinic is shared (the
+ * reception, the doctors), and each account that ticks „Țineți minte” keeps its own.
+ */
+function device_cookie_name(int $userId): string
+{
+    return DEVICE_COOKIE . '_' . $userId;
+}
+
 /** The computer asks no code for the days of the rule: a random token in a cookie, its hash kept. */
 function device_remember(int $userId): void
 {
@@ -167,21 +177,27 @@ function device_remember(int $userId): void
         'user_id' => $userId, 'token_hash' => hash('sha256', $token), 'user_agent' => mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 190),
         'created_at' => now_sql(), 'last_used_at' => now_sql(), 'expires_at' => date('Y-m-d H:i:s', time() + $days * 86400),
     ]);
-    setcookie(DEVICE_COOKIE, $id . '.' . $token, ['expires' => time() + $days * 86400, 'path' => '/admin', 'secure' => str_starts_with(site_url(), 'https://'), 'httponly' => true, 'samesite' => 'Lax']);
+    setcookie(device_cookie_name($userId), $id . '.' . $token, ['expires' => time() + $days * 86400, 'path' => '/admin', 'secure' => str_starts_with(site_url(), 'https://'), 'httponly' => true, 'samesite' => 'Lax']);
 }
 
 /** Whether this computer is remembered for the account (and the rule still allows it). */
 function device_trusted(int $userId): bool
 {
-    if (security_settings()['tine_minte_zile'] <= 0 || !preg_match('/^(\d+)\.([a-f0-9]{64})$/', (string) ($_COOKIE[DEVICE_COOKIE] ?? ''), $m)) {
+    if (security_settings()['tine_minte_zile'] <= 0) {
         return false;
     }
-    $d = db_one('SELECT * FROM user_devices WHERE id = ? AND user_id = ? AND expires_at > ?', [(int) $m[1], $userId, now_sql()]);
-    if ($d === null || !hash_equals((string) $d['token_hash'], hash('sha256', $m[2]))) {
-        return false;
+    // The account's own cookie; the one shared by all accounts before (December 2026) still counts.
+    foreach ([device_cookie_name($userId), DEVICE_COOKIE] as $name) {
+        if (!preg_match('/^(\d+)\.([a-f0-9]{64})$/', (string) ($_COOKIE[$name] ?? ''), $m)) {
+            continue;
+        }
+        $d = db_one('SELECT * FROM user_devices WHERE id = ? AND user_id = ? AND expires_at > ?', [(int) $m[1], $userId, now_sql()]);
+        if ($d !== null && hash_equals((string) $d['token_hash'], hash('sha256', $m[2]))) {
+            db_update('user_devices', ['last_used_at' => now_sql()], 'id = :id', ['id' => (int) $d['id']]);
+            return true;
+        }
     }
-    db_update('user_devices', ['last_used_at' => now_sql()], 'id = :id', ['id' => (int) $d['id']]);
-    return true;
+    return false;
 }
 
 /** Every remembered computer of the account asks the code again. */
