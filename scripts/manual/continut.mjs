@@ -625,10 +625,12 @@ export const sterilizare = () => ({
   html: `
 <p>${b("Sterilizare")} din meniu ține evidența ciclurilor autoclavului și face etichetele plicurilor, pe imprimanta de etichete de 62 mm.</p>
 ${pasi([
-  `După ciclu: ${b("Ciclu nou")}, alegeți autoclavul și programul, scrieți plicurile (de exemplu „Set extracție” × 4, „Set consultație” × 2) și apăsați ${b("Înregistrați și tipăriți etichetele")}.`,
+  `După ciclu: ${b("Ciclu nou")}, alegeți autoclavul și programul, scrieți plicurile (de exemplu „Set extracție” × 4, „Set consultație” × 2), atașați la ${b("Raportul autoclavului")} fișierul .txt dat de autoclav pentru acest ciclu și apăsați ${b("Înregistrați și tipăriți etichetele")}.`,
   `${b("Tipăriți")}: la imprimanta de etichete alegeți hârtia de 62 mm, margini „Niciuna”, scala 100%. Fiecare etichetă iese separat; lipiți-o pe plic.`,
   `Când deschideți un plic la pacient: în fișa lui, fila ${b("Sterilizare")} → ${b("Plicurile folosite")}, scrieți sau citiți codul de pe etichetă (cititorul de coduri, ori scanați codul QR cu telefonul) → ${b("Treceți plicul")}.`,
 ])}
+${sfat("Raportul se poate atașa și mai târziu: în lista ciclurilor, coloana „Raportul autoclavului”, alegeți fișierul (se trimite singur). Panoul citește din el rezultatul ciclului, temperatura și presiunea maximă și rândurile lui; „Raportul” arată tot textul și îl poate descărca.")}
+${sfat("Codul QR de pe etichetă deschide pagina plicului, pe care o poate vedea oricine îl scanează, inclusiv pacientul: dacă plicul e steril sau expirat, ziua sterilizării, ciclul, autoclavul, programul și raportul autoclavului. Fără numele pacienților și ale personalului. Cine e logat în panou are acolo și butonul spre plic în panou. Etichetele tipărite înainte de această actualizare duc la panou; pentru pacienți, tipăriți-le din nou din pagina plicului.")}
 ${sfat("Eticheta are clinica, conținutul, ziua sterilizării și a expirării, ciclul, autoclavul, programul, cine a sterilizat și codul plicului. Un plic expirat sau folosit deja nu se poate trece la pacient. O etichetă se poate tipări din nou din pagina plicului.")}`,
 });
 

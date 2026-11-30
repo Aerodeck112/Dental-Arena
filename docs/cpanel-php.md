@@ -890,3 +890,15 @@ din copia bazei de date nu mai pot fi citite.
 - Totalurile sub liste: în fișă (Proceduri și plăți) un rând Total sub proceduri (de plată, achitat,
   rămas) și sub plăți (fără cele anulate); pe pagina Proceduri un rând Total sub listă. La Încasare,
   „Total de plată al pacientului” și butonul „Încasați tot restul” (suma totală, automat).
+
+## Sterilizare: raportul autoclavului (.txt) și pagina publică a plicului (noiembrie 2026)
+
+- Migrarea `030_sterilization_reports.sql`: la ciclu se atașează fișierul .txt al autoclavului
+  (la Ciclu nou sau din lista ciclurilor; se poate înlocui). Se citește ca UTF-8, UTF-16 sau
+  Windows-1250 și se păstrează textul (`report_text`). Panoul arată rezultatul (când raportul are o
+  linie cu rezultatul: reușit / eroare), temperatura și presiunea maximă, rândurile „nume: valoare”
+  și tot textul; /admin/sterilizare/{id}/raport, cu descărcarea fișierului.
+- Codul QR al etichetelor noi duce la /plic/{cod}/{token} (public, noindex): starea plicului
+  (steril / expirat / folosit, fără pacient), ciclul, autoclavul, programul și raportul. Tokenul
+  (10 caractere, câte unul pe plic) împiedică încercarea codurilor la rând. Etichetele tipărite
+  înainte duc la panou (doar cu cont); se pot tipări din nou.

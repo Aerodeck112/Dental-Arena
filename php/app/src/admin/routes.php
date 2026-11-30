@@ -75,6 +75,7 @@ $routes = [
     '#^/admin/social$#' => ['social', 'admin'],
     '#^/admin/sterilizare$#' => ['sterilizare', null],
     '#^/admin/sterilizare/(\d+)/etichete$#' => ['sterilizare-etichete', null],
+    '#^/admin/sterilizare/(\d+)/raport$#' => ['sterilizare-raport', null],
     '#^/admin/sterilizare/plic/([A-Za-z0-9-]+)$#' => ['sterilizare-plic', null],
     '#^/admin/marketing$#' => ['marketing', 'admin'],
     '#^/admin/marketing/(noua|\d+)$#' => ['campanie', 'admin'],

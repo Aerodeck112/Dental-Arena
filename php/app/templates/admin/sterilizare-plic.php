@@ -50,5 +50,8 @@ $body = '<p class="mb-4"><a href="/admin/sterilizare" class="inline-flex min-h-c
     . ($k['program'] !== '' ? $row('Programul', e($k['program'])) : '')
     . ($k['operator'] ? $row('Operator', e($k['operator'])) : '')
     . '</dl>'
-    . '<p class="mt-4"><a class="text-link underline" href="/admin/sterilizare/' . (int) $k['cycle_id'] . '/etichete?plic=' . (int) $k['pack_no'] . '">Tipăriți din nou eticheta</a></p></div>';
+    . '<p class="mt-4 flex flex-wrap gap-x-6 gap-y-2"><a class="text-link underline" href="/admin/sterilizare/' . (int) $k['cycle_id'] . '/etichete?plic=' . (int) $k['pack_no'] . '">Tipăriți din nou eticheta</a>'
+    . '<a class="text-link underline" href="/admin/sterilizare/' . (int) $k['cycle_id'] . '/raport">' . ($k['report_text'] !== null ? 'Ciclul și raportul autoclavului' : 'Atașați raportul autoclavului') . '</a>'
+    . '<a class="text-link underline" href="' . e(steril_public_url($k)) . '" target="_blank" rel="noopener">Pagina publică a plicului (ce vede pacientul)</a></p>'
+    . steril_report_html(['report_text' => $k['report_text'], 'report_name' => $k['report_name'], 'report_at' => $k['report_at']]) . '</div>';
 admin_page('Plicul ' . $code, $body, $user);

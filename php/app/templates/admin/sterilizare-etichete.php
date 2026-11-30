@@ -3,7 +3,8 @@
  * /admin/sterilizare/{id}/etichete: the labels of a cycle's pouches, one per page of 62 mm × the
  * height set (29, 40, 50 or 62 mm), for a label printer (Brother QL and the like, 62 mm roll):
  * the clinic, the content, sterilized and expiry day, the cycle, the autoclave and the program,
- * who ran it, the pouch's code and its QR. ?plic=3 prints only that one again.
+ * who ran it, the pouch's code and its QR (the pouch's public page, with the autoclave's report).
+ * ?plic=3 prints only that one again.
  */
 declare(strict_types=1);
 
@@ -22,7 +23,8 @@ $qr = $small ? 15 : 19;
 $total = (int) db_value('SELECT COUNT(*) FROM sterilization_packs WHERE cycle_id = ?', [(int) $cycle['id']]);
 $labels = '';
 foreach ($packs as $k) {
-    $svg = qr_svg(absolute_url('/admin/sterilizare/plic/' . $k['code']), 200) ?? '';
+    // The QR opens the pouch's public page (anyone may scan it; the staff go on to the panel from there).
+    $svg = qr_svg(steril_public_url($k), 200) ?? '';
     $labels .= '<section class="eticheta">'
         . '<div class="sus"><div class="text">'
         . '<p class="clinica">DENTAL ARENA · ' . e(mb_strtoupper((string) $cycle['clinic'])) . '</p>'

@@ -45,7 +45,7 @@ function steril_code_from(string $input): ?string
 /** A pouch with its cycle, by code. */
 function steril_pack(string $code): ?array
 {
-    return db_one('SELECT k.*, c.sterilized_on, c.expires_on, c.cycle_no, c.autoclave, c.program, c.location_id, u.name AS operator FROM sterilization_packs k JOIN sterilization_cycles c ON c.id = k.cycle_id LEFT JOIN users u ON u.id = c.operator_id WHERE k.code = ?', [$code]);
+    return db_one('SELECT k.*, c.sterilized_on, c.expires_on, c.cycle_no, c.autoclave, c.program, c.location_id, c.notes AS cycle_notes, c.report_text, c.report_name, c.report_at, u.name AS operator FROM sterilization_packs k JOIN sterilization_cycles c ON c.id = k.cycle_id LEFT JOIN users u ON u.id = c.operator_id WHERE k.code = ?', [$code]);
 }
 
 /**
@@ -67,7 +67,7 @@ function steril_new_cycle(int $locationId, string $day, string $autoclave, strin
         foreach ($packs as $content => $qty) {
             for ($i = 0; $i < $qty; $i++) {
                 $n++;
-                db_insert('sterilization_packs', ['cycle_id' => $id, 'pack_no' => $n, 'code' => steril_code($slug, $day, $no, $n), 'content' => mb_substr((string) $content, 0, 120)]);
+                db_insert('sterilization_packs', ['cycle_id' => $id, 'pack_no' => $n, 'code' => steril_code($slug, $day, $no, $n), 'content' => mb_substr((string) $content, 0, 120), 'public_token' => bin2hex(random_bytes(5))]);
             }
         }
         return $id;
@@ -102,4 +102,145 @@ function steril_use(string $input, array $patient, array $user): array
 function steril_patient_packs(int $patientId): array
 {
     return db_all('SELECT k.*, c.sterilized_on, c.expires_on, c.cycle_no, c.autoclave, c.program, u.name AS who FROM sterilization_packs k JOIN sterilization_cycles c ON c.id = k.cycle_id LEFT JOIN users u ON u.id = k.used_by WHERE k.patient_id = ? ORDER BY k.used_at DESC', [$patientId]);
+}
+
+/** The public page of a pouch, where the label's QR leads (anyone who scans it, without patient data). */
+function steril_public_url(array $pack): string
+{
+    $token = (string) ($pack['public_token'] ?? '');
+    if (!preg_match('/^[a-f0-9]{10}$/', $token)) {
+        $token = bin2hex(random_bytes(5));
+        db_run('UPDATE sterilization_packs SET public_token = ? WHERE id = ? AND public_token IS NULL', [$token, (int) $pack['id']]);
+        $token = (string) db_value('SELECT public_token FROM sterilization_packs WHERE id = ?', [(int) $pack['id']]);
+    }
+    return absolute_url('/plic/' . $pack['code'] . '/' . $token);
+}
+
+const STERIL_REPORT_MAX_BYTES = 1024 * 1024;
+
+/**
+ * The text of the autoclave's report as UTF-8, whatever the autoclave wrote (UTF-8, UTF-16 or the
+ * Windows code page of Central Europe), with Unix line ends and no control characters.
+ */
+function steril_report_decode(string $raw): string
+{
+    if (str_starts_with($raw, "\xFF\xFE") || str_starts_with($raw, "\xFE\xFF")) {
+        $raw = (string) mb_convert_encoding(substr($raw, 2), 'UTF-8', str_starts_with($raw, "\xFF\xFE") ? 'UTF-16LE' : 'UTF-16BE');
+    } elseif (str_starts_with($raw, "\xEF\xBB\xBF")) {
+        $raw = substr($raw, 3);
+    } elseif (!mb_check_encoding($raw, 'UTF-8')) {
+        $win = function_exists('iconv') ? @iconv('CP1250', 'UTF-8//IGNORE', $raw) : false;
+        $raw = $win !== false ? $win : (string) mb_convert_encoding($raw, 'UTF-8', 'ISO-8859-2');
+    }
+    $text = str_replace(["\r\n", "\r"], "\n", $raw);
+    $text = preg_replace('/[^\P{C}\n\t]/u', '', $text) ?? '';
+    return rtrim(preg_replace("/\n{4,}/", "\n\n\n", $text) ?? $text);
+}
+
+/**
+ * Attaches the autoclave's report (.txt) to a cycle (replaces an earlier one).
+ *
+ * @throws DomainException when the file is not a text report
+ */
+function steril_attach_report(int $cycleId, array $file, array $user): void
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        throw new DomainException(($file['error'] ?? null) === UPLOAD_ERR_NO_FILE ? 'Alegeți fișierul raportului (.txt).' : 'Fișierul nu s-a încărcat. Încercați din nou.');
+    }
+    $raw = (string) file_get_contents($file['tmp_name']);
+    if ($raw === '' || strlen($raw) > STERIL_REPORT_MAX_BYTES) {
+        throw new DomainException('Raportul trebuie să fie un fișier text (.txt) de cel mult 1 MB.');
+    }
+    // A text file: no NUL bytes (except in UTF-16), no image or PDF.
+    $utf16 = str_starts_with($raw, "\xFF\xFE") || str_starts_with($raw, "\xFE\xFF");
+    if ((!$utf16 && str_contains($raw, "\0")) || preg_match('/^(%PDF|\x89PNG|\xFF\xD8|PK\x03\x04)/', $raw)) {
+        throw new DomainException('Fișierul nu este un raport text (.txt). Alegeți fișierul dat de autoclav.');
+    }
+    $text = steril_report_decode($raw);
+    if (trim($text) === '') {
+        throw new DomainException('Fișierul e gol.');
+    }
+    $name = mb_substr(preg_replace('/[^\p{L}\p{N} ._()-]+/u', '_', (string) ($file['name'] ?? 'raport.txt')) ?? 'raport.txt', 0, 190);
+    db_update('sterilization_cycles', ['report_text' => $text, 'report_name' => $name, 'report_at' => now_sql(), 'report_by' => (int) $user['id']], 'id = :id', ['id' => $cycleId]);
+    audit('sterilizare-raport', "ciclul #{$cycleId}: {$name}");
+}
+
+/**
+ * What can be read at a glance in the report: the result of the cycle (when the autoclave writes
+ * one), the highest temperature and pressure, and its „name: value” lines.
+ *
+ * @return array{result:?string,temperature:?string,pressure:?string,pairs:list<array{0:string,1:string}>}
+ */
+function steril_report_summary(string $text): array
+{
+    $lines = preg_split('/\n/', $text) ?: [];
+    $result = null;
+    $pairs = [];
+    $temps = [];
+    $pressures = [];
+    foreach ($lines as $line) {
+        $l = trim($line);
+        if ($l === '') {
+            continue;
+        }
+        // The result: a line about the result / the end of the cycle.
+        if (preg_match('/\b(result|rezultat|status|stare|cycle|ciclu|ciclul|program)\b/iu', $l)) {
+            if (preg_match('/\b(fail(ed|ure)?|error|eroare|abort(ed)?|alarm[aă]?|e[sș]uat|ne ?reu[sș]it|interrupted|întrerupt)\b/iu', $l)) {
+                $result = 'fail';
+            } elseif ($result === null && preg_match('/\b(passed|pass|ok|success(ful)?|completed?|correct|corect|reu[sș]it|terminat cu succes|end of cycle)\b/iu', $l)) {
+                $result = 'ok';
+            }
+        }
+        if (preg_match_all('/(-?\d{2,3}(?:[.,]\d+)?)\s*°\s*C\b/u', $l, $m)) {
+            foreach ($m[1] as $t) {
+                $temps[] = (float) str_replace(',', '.', $t);
+            }
+        }
+        if (preg_match_all('/(-?\d+(?:[.,]\d+)?)\s*(bar|kPa|mbar)\b/iu', $l, $m, PREG_SET_ORDER)) {
+            foreach ($m as $x) {
+                $v = (float) str_replace(',', '.', $x[1]);
+                $pressures[] = match (strtolower($x[2])) { 'kpa' => $v / 100, 'mbar' => $v / 1000, default => $v };
+            }
+        }
+        // „Name: value” lines; not a time („00:03”) or a table row of the phases.
+        if (count($pairs) < 40 && preg_match('/^([^:=]{2,40}?)\s*[:=]\s*(\S.{0,120})$/u', $l, $m)
+            && preg_match('/\p{L}/u', $m[1]) && !(preg_match('/\d$/', trim($m[1])) && preg_match('/^\d/', $m[2]))) {
+            $pairs[] = [trim($m[1]), trim($m[2])];
+        }
+    }
+    $num = static fn (float $v, int $d) => number_format($v, $d, ',', '.');
+    return [
+        'result' => $result,
+        'temperature' => $temps !== [] ? $num(max($temps), 1) . ' °C' : null,
+        'pressure' => $pressures !== [] ? $num(max($pressures), 2) . ' bar' : null,
+        'pairs' => $pairs,
+    ];
+}
+
+/** The report of a cycle for a page: the result, the highest values, the lines and the whole text. */
+function steril_report_html(array $cycle, bool $open = false): string
+{
+    if (($cycle['report_text'] ?? null) === null || trim((string) $cycle['report_text']) === '') {
+        return '';
+    }
+    $r = steril_report_summary((string) $cycle['report_text']);
+    $chip = match ($r['result']) {
+        'ok' => '<span class="inline-flex items-center gap-1 rounded-chip bg-menta-pal px-3 py-1 font-semibold text-actiune">' . icon('check', 16) . 'Ciclu reușit (după raport)</span>',
+        'fail' => '<span class="inline-flex items-center gap-1 rounded-chip bg-carmin-pal px-3 py-1 font-semibold text-carmin">' . icon('alert-triangle', 16) . 'Raportul arată o eroare</span>',
+        default => '',
+    };
+    $facts = implode('', array_map(static fn ($x) => '<span class="rounded-chip bg-adancit px-3 py-1">' . e($x) . '</span>', array_filter([
+        $r['temperature'] !== null ? 'Temperatura maximă ' . $r['temperature'] : null,
+        $r['pressure'] !== null ? 'Presiunea maximă ' . $r['pressure'] : null,
+    ])));
+    $pairs = '';
+    foreach (array_slice($r['pairs'], 0, 24) as [$k, $v]) {
+        $pairs .= '<div class="flex justify-between gap-4 border-t border-linie py-1.5 first:border-t-0"><dt class="text-discret">' . e($k) . '</dt><dd class="text-right font-medium">' . e($v) . '</dd></div>';
+    }
+    return '<section class="mt-6" aria-labelledby="raport-autoclav"><h2 id="raport-autoclav" class="text-h3 font-semibold">Raportul autoclavului</h2>'
+        . '<p class="mt-1 text-mic text-discret">' . e((string) $cycle['report_name']) . ($cycle['report_at'] ? ', încărcat ' . e(format_datetime((string) $cycle['report_at'])) : '') . '</p>'
+        . ($chip . $facts !== '' ? '<p class="mt-3 flex flex-wrap gap-2 text-mic">' . $chip . $facts . '</p>' : '')
+        . ($pairs !== '' ? '<dl class="mt-4 rounded-panou border border-linie bg-suprafata px-4 py-2 text-corp">' . $pairs . '</dl>' : '')
+        . '<details class="mt-4 rounded-panou border border-linie bg-suprafata"' . ($open || $pairs === '' ? ' open' : '') . '><summary class="cursor-pointer px-4 py-3 font-semibold">Raportul complet</summary>'
+        . '<pre class="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words border-t border-linie px-4 py-3 font-mono text-[0.8125rem] leading-snug">' . e((string) $cycle['report_text']) . '</pre></details></section>';
 }

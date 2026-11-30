@@ -96,6 +96,12 @@ if ($path === '/api/chat') {
     chat_endpoint();
 }
 
+// The pouch's public page, where the QR of a sterilization label leads (without patient data).
+if (preg_match('#^/plic/([A-Z]\d{2}-\d{4}-\d{2})/([a-f0-9]{10})$#', $path, $m)) {
+    require APP_DIR . '/templates/pages/plic.php';
+    exit;
+}
+
 // Photos from the phone, by the QR code on the patient's „Sterilizare” tab.
 if (preg_match('#^/incarca/([A-Za-z0-9_-]{32})$#', $path, $m)) {
     $uploadToken = $m[1];

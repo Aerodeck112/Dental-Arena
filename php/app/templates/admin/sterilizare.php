@@ -28,6 +28,20 @@ if (is_post()) {
         flash('Setările sterilizării au fost salvate.');
         redirect('/admin/sterilizare#setari-steril');
     }
+    // The autoclave's report (.txt) of a cycle already there.
+    if (post('op') === 'raport') {
+        $c = db_one('SELECT * FROM sterilization_cycles WHERE id = ?', [(int) post('id')]);
+        if ($c !== null && in_array((int) $c['location_id'], $allowed, true)) {
+            try {
+                steril_attach_report((int) $c['id'], $_FILES['raport'] ?? [], $user);
+                flash('Raportul autoclavului a fost atașat la ciclul ' . (int) $c['cycle_no'] . '.');
+                redirect('/admin/sterilizare/' . (int) $c['id'] . '/raport');
+            } catch (DomainException $e) {
+                flash($e->getMessage(), 'eroare');
+            }
+        }
+        redirect(post('inapoi') === 'raport' && $c !== null ? '/admin/sterilizare/' . (int) $c['id'] . '/raport' : '/admin/sterilizare#cicluri');
+    }
     if (post('op') === 'ciclu') {
         foreach (array_keys($v) as $k) {
             $v[$k] = post($k);
@@ -56,7 +70,16 @@ if (is_post()) {
         if ($errors === []) {
             $id = steril_new_cycle($loc, $v['day'], mb_substr(trim($v['autoclave']), 0, 80), mb_substr(trim($v['program']), 0, 80), $packs, (int) $user['id'], mb_substr(trim($v['notes']), 0, 255) ?: null);
             audit('sterilizare-ciclu', ($names[$loc] ?? '') . ', ' . array_sum($packs) . ' plicuri');
-            flash('Ciclul a fost înregistrat, cu ' . count_ro(array_sum($packs), 'un plic', 'plicuri') . '. Tipăriți etichetele.');
+            $reportNote = '';
+            if (($_FILES['raport']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                try {
+                    steril_attach_report($id, $_FILES['raport'], $user);
+                    $reportNote = ' Raportul autoclavului e atașat.';
+                } catch (DomainException $e) {
+                    $reportNote = ' Raportul nu s-a atașat: ' . $e->getMessage() . ' Îl puteți atașa din lista ciclurilor.';
+                }
+            }
+            flash('Ciclul a fost înregistrat, cu ' . count_ro(array_sum($packs), 'un plic', 'plicuri') . '. Tipăriți etichetele.' . $reportNote);
             redirect("/admin/sterilizare/{$id}/etichete");
         }
     }
@@ -77,7 +100,7 @@ for ($i = 0; $i < 6; $i++) {
         . '<input name="plic[' . $i . '][nr]" value="' . e((string) ($posted[$i]['nr'] ?? ($i === 0 ? '1' : ''))) . '" inputmode="numeric" aria-label="Câte plicuri" placeholder="Câte" class="' . e(input_classes('h-control')) . ' cifre"></div>';
 }
 $form = admin_section_open('Ciclu nou', 'ciclu-nou', 'După fiecare ciclu al autoclavului: ce plicuri au intrat. Se face câte o etichetă pe plic, de tipărit pe imprimanta de etichete (62 mm).')
-    . '<form method="post" novalidate class="mt-4 flex flex-col gap-4">' . csrf_field() . '<input type="hidden" name="op" value="ciclu">' . error_summary($errors)
+    . '<form method="post" enctype="multipart/form-data" novalidate class="mt-4 flex flex-col gap-4">' . csrf_field() . '<input type="hidden" name="op" value="ciclu">' . error_summary($errors)
     . '<div class="grid gap-4 sm:grid-cols-2">'
     . (count($clinicOptions) > 1 ? select_field('location', 'Clinica', $clinicOptions, ['value' => $v['location'], 'error' => $errors['location'] ?? null]) : '<input type="hidden" name="location" value="' . e($v['location']) . '">')
     . text_field('day', 'Ziua sterilizării', ['type' => 'date', 'value' => $v['day'], 'max' => $today, 'error' => $errors['day'] ?? null])
@@ -87,13 +110,16 @@ $form = admin_section_open('Ciclu nou', 'ciclu-nou', 'După fiecare ciclu al aut
     . '<fieldset id="field-plic" tabindex="-1" class="flex flex-col gap-2"><legend class="mb-1 text-control font-medium">Plicurile</legend>'
     . '<datalist id="continuturi">' . implode('', array_map(static fn ($c) => '<option value="' . e($c) . '">', $contents)) . '</datalist>'
     . $rows . field_error('field-plic-error', $errors['plic'] ?? null) . '</fieldset>'
+    . '<div class="flex min-w-0 flex-col gap-1.5">' . field_label('field-raport', 'Raportul autoclavului (fișierul .txt)', true)
+    . '<p id="field-raport-hint" class="-mt-0.5 text-mic text-discret">Fișierul dat de autoclav pentru acest ciclu. Datele lui apar în panou și pe pagina deschisă de codul QR de pe etichetă. Se poate atașa și mai târziu, din lista ciclurilor.</p>'
+    . '<input id="field-raport" type="file" name="raport" accept=".txt,text/plain" aria-describedby="field-raport-hint" class="w-full min-w-0 max-w-full text-corp file:mr-3 file:rounded-control file:border file:border-linie-control file:bg-suprafata file:px-3 file:py-2"></div>'
     . text_field('notes', 'Observații', ['value' => $v['notes'], 'optional' => true, 'maxlength' => 255, 'hint' => 'De exemplu indicatorul chimic: virat corect.'])
     . '<p class="text-mic text-discret">Expiră după ' . count_ro((int) $s['days'], 'o zi', 'zile') . ' (se schimbă mai jos). Operatorul: ' . e($user['name']) . '.</p>'
     . '<div><button type="submit" class="' . e(btn('primary')) . '">' . icon('printer', 18) . 'Înregistrați și tipăriți etichetele</button></div></form></section>';
 
 // ── The latest cycles ──
 $in = implode(',', array_map('intval', $allowed ?: [0]));
-$cycles = db_all("SELECT c.*, u.name AS operator, (SELECT COUNT(*) FROM sterilization_packs k WHERE k.cycle_id = c.id) AS packs, (SELECT COUNT(*) FROM sterilization_packs k WHERE k.cycle_id = c.id AND k.patient_id IS NOT NULL) AS used
+$cycles = db_all("SELECT c.id, c.location_id, c.cycle_no, c.sterilized_on, c.expires_on, c.autoclave, c.program, c.report_text IS NOT NULL AS has_report, u.name AS operator, (SELECT COUNT(*) FROM sterilization_packs k WHERE k.cycle_id = c.id) AS packs, (SELECT COUNT(*) FROM sterilization_packs k WHERE k.cycle_id = c.id AND k.patient_id IS NOT NULL) AS used
     FROM sterilization_cycles c LEFT JOIN users u ON u.id = c.operator_id WHERE c.location_id IN ({$in}) ORDER BY c.sterilized_on DESC, c.id DESC LIMIT 40");
 $th = 'px-3 py-2 text-left text-mic font-semibold text-discret';
 $list = '';
@@ -105,10 +131,15 @@ foreach ($cycles as $c) {
         . '<td class="whitespace-nowrap px-3 py-2 cifre">' . (int) $c['used'] . ' / ' . (int) $c['packs'] . '</td>'
         . '<td class="' . e(cn('whitespace-nowrap px-3 py-2 cifre', $expired ? 'font-semibold text-carmin' : '')) . '">' . e(format_date($c['expires_on'])) . ($expired ? '<span class="block text-mic">expirat</span>' : '') . '</td>'
         . '<td class="whitespace-nowrap px-3 py-2">' . e((string) $c['operator']) . '</td>'
+        // The autoclave's report: open it, or attach it (the file is sent as soon as it is chosen).
+        . '<td class="px-3 py-2">' . ($c['has_report'] ? '<a href="/admin/sterilizare/' . (int) $c['id'] . '/raport" class="inline-flex min-h-control-s items-center gap-1 font-medium text-link underline">' . icon('file', 16) . 'Raportul</a>'
+            : '<form method="post" enctype="multipart/form-data" class="flex flex-col gap-1">' . csrf_field() . '<input type="hidden" name="op" value="raport"><input type="hidden" name="id" value="' . (int) $c['id'] . '">'
+            . '<label class="text-mic text-discret" for="raport-' . (int) $c['id'] . '">Atașați .txt</label><input id="raport-' . (int) $c['id'] . '" type="file" name="raport" accept=".txt,text/plain" data-trimite-la-schimbare class="w-44 max-w-full text-mic file:mr-2 file:rounded-control file:border file:border-linie-control file:bg-suprafata file:px-2 file:py-1">'
+            . '<button type="submit" class="sr-only focus:not-sr-only">Atașați</button></form>') . '</td>'
         . '<td class="whitespace-nowrap px-3 py-2"><a href="/admin/sterilizare/' . (int) $c['id'] . '/etichete" class="' . e(btn('secondary', 's')) . '">' . icon('printer', 16) . 'Etichetele</a></td></tr>';
 }
-$table = $list !== '' ? '<div class="relative overflow-x-auto rounded-panou border border-linie bg-suprafata"><table class="w-full min-w-[40rem] border-collapse text-corp"><thead class="bg-fundal"><tr>'
-    . '<th scope="col" class="' . $th . '">Ziua</th><th scope="col" class="' . $th . '">Clinica, autoclavul</th><th scope="col" class="' . $th . '">Folosite / plicuri</th><th scope="col" class="' . $th . '">Expiră</th><th scope="col" class="' . $th . '">Operator</th><th scope="col" class="' . $th . '"></th></tr></thead><tbody>' . $list . '</tbody></table></div>'
+$table = $list !== '' ? '<div class="relative overflow-x-auto rounded-panou border border-linie bg-suprafata"><table class="w-full min-w-[48rem] border-collapse text-corp"><thead class="bg-fundal"><tr>'
+    . '<th scope="col" class="' . $th . '">Ziua</th><th scope="col" class="' . $th . '">Clinica, autoclavul</th><th scope="col" class="' . $th . '">Folosite / plicuri</th><th scope="col" class="' . $th . '">Expiră</th><th scope="col" class="' . $th . '">Operator</th><th scope="col" class="' . $th . '">Raportul autoclavului</th><th scope="col" class="' . $th . '"></th></tr></thead><tbody>' . $list . '</tbody></table></div>'
     : '<p class="rounded-panou border border-dashed border-linie p-6 text-corp text-discret">Niciun ciclu încă.</p>';
 
 $settingsBox = is_admin($user) ? '<details id="setari-steril" class="mt-8 rounded-panou border border-linie bg-suprafata p-4"><summary class="cursor-pointer font-semibold">Setări: autoclave, programe, conținuturi, valabilitate, eticheta</summary>'
