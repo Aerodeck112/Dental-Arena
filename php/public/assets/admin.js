@@ -864,10 +864,23 @@
     if (!input || !opt) return;
     var clinic = sel.getAttribute("data-pret-clinica") ? document.querySelector(sel.getAttribute("data-pret-clinica")) : null;
     var price = (clinic && clinic.value && opt.getAttribute("data-pret-" + clinic.value)) || opt.getAttribute("data-pret") || "";
-    if (input.value === "" || input.getAttribute("data-auto") === input.value) {
-      input.value = price;
-      input.setAttribute("data-auto", input.value);
+    // CAS / Medoc (data-decont): the list price is what they pay; the patient, nothing on top
+    // until written. Another service: the CAS / Medoc fields filled in before are emptied.
+    var kind = document.querySelector(sel.getAttribute("data-decont-tip") || "#nimic");
+    var amount = document.querySelector(sel.getAttribute("data-decont-suma") || "#nimic");
+    var decont = opt.getAttribute("data-decont") || "";
+    var auto = function (field, value) {
+      if (field && (field.value === "" || field.getAttribute("data-auto") === field.value)) {
+        field.value = value;
+        field.setAttribute("data-auto", field.value);
+      }
+    };
+    if (kind && amount) {
+      auto(kind, decont);
+      auto(amount, decont ? price : "");
+      if (decont) price = "0";
     }
+    auto(input, price);
   };
   // A clinic with its own price list (data-liste-clinici): the list shows only its services; the
   // other clinics, the site's. A choice that is not in the list shown is let go.

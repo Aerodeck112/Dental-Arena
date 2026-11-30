@@ -953,3 +953,9 @@ din copia bazei de date nu mai pot fi citite.
   CAS 40, Specialist gol = prag), altfel pragul. Pragul se socotește pe baza (după laborator) de
   la Stomatologie + Specialist, fără CAS. `plata_medici.rev` 2: regulile salvate înainte, cu
   Implantologie la Specialist, o readuc la Stomatologie.
+- CAS / Medoc pe procedură (migrarea `035_procedure_insurer.sql`): `procedures.insurer` (cas / medoc)
+  și `insurer_amount` (cât decontează); `price` rămâne doar ce plătește pacientul în plus (datoria
+  lui). La „Adaugă procedură”, un serviciu din lista CAS (tipul CAS din Încasări medici) sau Medoc
+  completează singur decontul cu prețul din listă și pune prețul pacientului 0 (admin.js,
+  `data-decont`). La Încasări medici decontul intră ca rând „decontat CAS / Medoc” în luna lucrării,
+  iar laboratorul se împarte pe toată valoarea (decont + pacient).

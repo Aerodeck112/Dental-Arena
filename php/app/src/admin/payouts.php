@@ -147,7 +147,11 @@ function payout_month(string $month, array $locationIds, ?int $ledger = 0): arra
     $to = date('Y-m-t', strtotime($from));
     $in = implode(',', array_map('intval', $locationIds ?: [0]));
     $ledgerSql = $ledger === null ? '' : ($ledger === 0 ? ' AND pp.ledger_user_id IS NULL' : ' AND pp.ledger_user_id = ' . (int) $ledger);
-    $rows = db_all("SELECT i.amount, pp.paid_on, pp.method, p.id AS procedure_id, p.doctor_id, p.name, p.tooth, p.price, p.discount, p.lab_cost, p.lab_id, p.doctor_rate, p.pay_group, p.done,
+    $cols = 'p.id AS procedure_id, p.doctor_id, p.name, p.tooth, p.price, p.discount, p.insurer, p.insurer_amount, p.lab_cost, p.lab_id, p.doctor_rate, p.pay_group, p.done,
+            p.patient_id, pt.last_name, pt.first_name, s.category_id, c.name AS category, lb.name AS lab_name';
+    $joins = 'JOIN patients pt ON pt.id = p.patient_id
+        LEFT JOIN services s ON s.id = p.service_id LEFT JOIN categories c ON c.id = s.category_id LEFT JOIN labs lb ON lb.id = p.lab_id';
+    $rows = db_all("SELECT i.amount, pp.paid_on, pp.method, 0 AS from_insurer, p.id AS procedure_id, p.doctor_id, p.name, p.tooth, p.price, p.discount, p.insurer, p.insurer_amount, p.lab_cost, p.lab_id, p.doctor_rate, p.pay_group, p.done,
             p.patient_id, pt.last_name, pt.first_name, s.category_id, c.name AS category, lb.name AS lab_name
         FROM procedure_payment_items i
         JOIN procedure_payments pp ON pp.id = i.payment_id AND pp.cancelled_at IS NULL
@@ -156,18 +160,26 @@ function payout_month(string $month, array $locationIds, ?int $ledger = 0): arra
         LEFT JOIN services s ON s.id = p.service_id LEFT JOIN categories c ON c.id = s.category_id LEFT JOIN labs lb ON lb.id = p.lab_id
         WHERE pp.paid_on BETWEEN ? AND ? AND pp.location_id IN ({$in}) AND p.doctor_id IS NOT NULL{$ledgerSql}
         ORDER BY pp.paid_on, pp.id", [$from, $to]);
+    // What CAS / Medoc pays for a procedure: in the month the work was done (no payment is taken).
+    $insurerRows = db_all("SELECT p.insurer_amount AS amount, p.performed_on AS paid_on, p.insurer AS method, 1 AS from_insurer, {$cols}
+        FROM procedures p {$joins}
+        WHERE p.done = 1 AND p.insurer IS NOT NULL AND p.insurer_amount > 0 AND p.performed_on BETWEEN ? AND ? AND p.location_id IN ({$in}) AND p.doctor_id IS NOT NULL"
+        . ($ledger === null ? '' : ($ledger === 0 ? ' AND p.ledger_user_id IS NULL' : ' AND p.ledger_user_id = ' . (int) $ledger)), [$from, $to]);
+    $rows = array_merge($rows, $insurerRows);
+    usort($rows, static fn ($a, $b) => [$a['paid_on'], (int) $a['procedure_id'], (int) $a['from_insurer']] <=> [$b['paid_on'], (int) $b['procedure_id'], (int) $b['from_insurer']]);
     $names = array_column(db_all('SELECT id, public_name FROM doctors'), 'public_name', 'id');
     $blank = static fn (int $d) => ['doctor' => (string) ($names[$d] ?? 'Medic #' . $d), 'lines' => [], 'by_group' => array_fill_keys(array_keys(PAY_GROUPS), 0), 'base_by_group' => array_fill_keys(array_keys(PAY_GROUPS), 0), 'gross' => 0, 'lab' => 0, 'base' => 0, 'share' => 0, 'tier_rate' => 0.0, 'rates' => [], 'done' => []];
     $out = [];
     foreach ($rows as $r) {
         $d = (int) $r['doctor_id'];
         $out[$d] ??= $blank($d);
-        $due = procedure_due(['done' => 1] + $r);
+        // The work's whole value: what the patient pays and what CAS / Medoc pays.
+        $value = procedure_due(['done' => 1] + $r) + ($r['insurer'] !== null ? (int) $r['insurer_amount'] : 0);
         $amount = (int) $r['amount'];
-        // The laboratory in proportion to what was paid (all of it once the procedure is paid in full).
-        $lab = $due > 0 ? min($amount, (int) round((int) $r['lab_cost'] * $amount / $due)) : 0;
-        // The kind: set on the work, else its service's, else Stomatologie.
-        $byService = $r['category_id'] !== null ? ($rules['groups'][(int) $r['category_id']] ?? 'stomatologie') : 'stomatologie';
+        // The laboratory in proportion to what was paid (all of it once the work is paid in full).
+        $lab = $value > 0 ? min($amount, (int) round((int) $r['lab_cost'] * $amount / $value)) : 0;
+        // The kind: set on the work, else its service's, else CAS for a work paid by CAS, else Stomatologie.
+        $byService = $r['category_id'] !== null ? ($rules['groups'][(int) $r['category_id']] ?? 'stomatologie') : ($r['insurer'] === 'cas' ? 'cas' : 'stomatologie');
         $group = isset(PAY_GROUPS[(string) $r['pay_group']]) ? (string) $r['pay_group'] : $byService;
         $out[$d]['lines'][] = $r + ['paid' => $amount, 'lab' => $lab, 'base' => max(0, $amount - $lab), 'group' => $group, 'group_auto' => $byService];
         $out[$d]['by_group'][$group] += $amount;

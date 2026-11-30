@@ -20,7 +20,7 @@ $v = [
     'performed_on' => preg_match('/^\d{4}-\d{2}-\d{2}$/', query('data')) ? query('data') : $today,
     'doctor_id' => (string) (admin_int(query('medic')) ?? ($user['doctor_id'] ?? null) ?? ($p['primary_doctor_id'] ?? '')),
     'location_id' => (string) (admin_int(query('clinica')) ?? current_clinic_id($user) ?? ($p['preferred_location_id'] ?? ($allowed[0] ?? ''))),
-    'service_id' => '', 'name' => '', 'tooth' => '', 'price' => '', 'discount' => '', 'lab' => '', 'lab_id' => '', 'lab_new' => '', 'done' => '1', 'notes' => '',
+    'service_id' => '', 'name' => '', 'tooth' => '', 'price' => '', 'discount' => '', 'insurer' => '', 'insurer_amount' => '', 'lab' => '', 'lab_id' => '', 'lab_new' => '', 'done' => '1', 'notes' => '',
     'appointment_id' => (string) (admin_int(query('programare')) ?? ''),
 ];
 // An account that starts from zero („Luduș 2”) sees and changes only what is since its day; an
@@ -85,12 +85,30 @@ if (is_post() && $writable) {
         if ($loc === null || !in_array($loc, $allowed, true)) {
             $errors['location_id'] = 'Alegeți clinica.';
         }
+        // CAS / Medoc: a service of their list, with the price left empty, is all theirs (the
+        // patient pays nothing on top, unless written in „Prețul”).
+        $insurerCats = insurer_categories();
+        $serviceInsurer = $service && isset($service['category_id']) ? ($insurerCats[(string) db_value('SELECT name FROM categories WHERE id = ?', [(int) $service['category_id']])] ?? null) : null;
+        if ($v['insurer'] === '' && $serviceInsurer !== null && trim($v['price']) === '' && trim($v['insurer_amount']) === '') {
+            $v['insurer'] = $serviceInsurer;
+            $v['insurer_amount'] = $service['price_min'] !== null ? lei_input((int) $service['price_min']) : '';
+            $v['price'] = '0';
+        }
+        $insurer = isset(PROC_INSURERS[$v['insurer']]) ? $v['insurer'] : null;
         try {
             $price = parse_lei($v['price']) ?? ($service && $service['price_min'] !== null ? (int) $service['price_min'] : null);
             $lab = parse_lei($v['lab']) ?? 0;
         } catch (InvalidArgumentException $e) {
             $errors['price'] = $e->getMessage();
             $price = $lab = 0;
+        }
+        try {
+            $insurerAmount = $insurer !== null ? parse_lei($v['insurer_amount']) : 0;
+        } catch (InvalidArgumentException $e) {
+            $insurerAmount = null;
+        }
+        if ($insurer !== null && ($insurerAmount === null || $insurerAmount <= 0)) {
+            $errors['insurer_amount'] = 'Scrieți cât decontează ' . PROC_INSURERS[$insurer] . ' pentru procedură.';
         }
         if ($price === null) {
             $errors['price'] = 'Scrieți prețul (0 pentru o procedură fără plată).';
@@ -109,6 +127,7 @@ if (is_post() && $writable) {
                 'location_id' => $loc, 'doctor_id' => $doc, 'service_id' => $service && $service['id'] !== null ? (int) $service['id'] : null,
                 'performed_on' => $v['performed_on'], 'name' => mb_substr($name, 0, 255),
                 'price' => (int) $price, 'discount' => (int) round((int) $price * ((float) ($pct ?: 0)) / 100),
+                'insurer' => $insurer, 'insurer_amount' => $insurer !== null ? (int) $insurerAmount : 0,
                 'lab_cost' => (int) $lab, 'lab_id' => lab_resolve($v['lab_id'], $v['lab_new']), 'done' => (int) $v['done'], 'notes' => mb_substr(trim($v['notes']), 0, 500) ?: null,
                 'updated_at' => now_sql(),
             ];
@@ -130,7 +149,7 @@ if (is_post() && $writable) {
                 procedures_allocate($pid, $scope);
             });
             $n = max(1, count($teeth));
-            audit($op === 'modifica' ? 'procedura-modificata' : 'procedura', $name . ($teeth !== [] ? ' · ' . implode(', ', $teeth) : '') . ' · ' . lei((int) $price - $row['discount']) . ($n > 1 ? " × {$n}" : ''), null, $pid);
+            audit($op === 'modifica' ? 'procedura-modificata' : 'procedura', $name . ($teeth !== [] ? ' · ' . implode(', ', $teeth) : '') . ' · ' . lei((int) $price - $row['discount']) . ($insurer !== null ? ' + ' . PROC_INSURERS[$insurer] . ' ' . lei($row['insurer_amount']) : '') . ($n > 1 ? " × {$n}" : ''), null, $pid);
             flash($op === 'modifica' ? 'Procedura a fost modificată.' : ($n > 1 ? "Au fost adăugate {$n} proceduri." : 'Procedura a fost adăugată.'));
             // The form stays open for the next procedure, with the same doctor, day, clinic (and appointment).
             redirect($op === 'modifica' ? $back : admin_url($back, ['adauga' => 1, 'medic' => $doc, 'data' => $v['performed_on'], 'clinica' => $loc, 'programare' => admin_int($v['appointment_id'])]) . '#adauga');
@@ -282,7 +301,8 @@ $priceClinic = (int) $v['location_id'];
 $clinicLists = array_intersect_key(clinic_service_lists(), array_flip($allowed));
 // Medoc and the like (not on the site): offered at every clinic, also next to Luduș's own list.
 $panelLists = procedure_panel_lists($priceList);
-$opts = static function (string $selected) use ($priceList, $priceClinic, $clinicLists, $names, $panelLists): string {
+$insurerCats = insurer_categories();
+$opts = static function (string $selected) use ($priceList, $priceClinic, $clinicLists, $names, $panelLists, $insurerCats): string {
     $out = '<option value="">Alegeți din lista de prețuri…</option>';
     foreach ($clinicLists as $lid => $items) {
         $out .= '<optgroup label="' . e('Lista ' . ($names[$lid] ?? '')) . '" data-clinica="' . (int) $lid . '">';
@@ -296,7 +316,7 @@ $opts = static function (string $selected) use ($priceList, $priceClinic, $clini
         $out .= '<optgroup label="' . e($cat . (isset($panelLists[$cat]) ? ' (prețuri doar în panou)' : '')) . '"' . (isset($panelLists[$cat]) ? ' data-mereu' : '') . '>';
         foreach ($items as $sid => $s) {
             $shown = $s['clinics'][$priceClinic] ?? $s['price'];
-            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"'
+            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '')
                 . implode('', array_map(static fn ($lid, $pr) => ' data-pret-' . (int) $lid . '="' . e(lei_input((int) $pr)) . '"', array_keys($s['clinics']), $s['clinics']))
                 . ((string) $sid === $selected ? ' selected' : '') . '>' . e($s['name'] . ($shown !== null ? ' · ' . lei((int) $shown) : '')) . '</option>';
         }
@@ -334,15 +354,18 @@ $procForm = static function (array $v, string $op, ?int $id) use ($labOptions, $
         . '<input type="hidden" name="op" value="' . $op . '">' . ($id !== null ? '<input type="hidden" name="id" value="' . $id . '">' : '')
         . '<input type="hidden" name="appointment_id" value="' . e($v['appointment_id']) . '">'
         . '<div class="flex flex-col gap-1.5"><label for="field-service_id' . $sid . '" class="text-control font-medium">Procedura</label>'
-        . '<select id="field-service_id' . $sid . '" name="service_id" data-pret-sursa="#field-price' . $sid . '" data-pret-clinica="#field-location_id' . $sid . '" data-liste-clinici="' . e(implode(',', array_keys($clinicLists))) . '" class="' . e(input_classes('h-control')) . '">' . $opts($v['service_id']) . '</select>'
+        . '<select id="field-service_id' . $sid . '" name="service_id" data-pret-sursa="#field-price' . $sid . '" data-decont-tip="#field-insurer' . $sid . '" data-decont-suma="#field-insurer_amount' . $sid . '" data-pret-clinica="#field-location_id' . $sid . '" data-liste-clinici="' . e(implode(',', array_keys($clinicLists))) . '" class="' . e(input_classes('h-control')) . '">' . $opts($v['service_id']) . '</select>'
         . field_error("field-service_id{$sid}-error", $id === null ? $err('service_id') : null) . '</div>'
         . text_field('name', 'Sau scrieți procedura', ['id' => "field-name{$sid}", 'value' => $v['name'], 'optional' => true, 'maxlength' => 255, 'hint' => 'Doar dacă nu e în listă (sau ca s-o numiți altfel).'])
         . ($id === null ? $toothChart : '')
         . '<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">'
         . text_field('performed_on', 'Data', ['id' => "field-performed_on{$sid}", 'type' => 'date', 'value' => $v['performed_on'], 'max' => date('Y-m-d'), 'error' => $id === null ? $err('performed_on') : null])
         . text_field('tooth', 'Dintele (dinții)', ['id' => "field-tooth{$sid}", 'value' => $v['tooth'], 'optional' => true, 'maxlength' => 80, 'hint' => $id === null ? 'De exemplu 16 sau 13, 14, 15 (câte un rând pe dinte).' : null, 'error' => $id === null ? $err('tooth') : null])
-        . text_field('price', 'Prețul (lei)', ['id' => "field-price{$sid}", 'value' => $v['price'], 'inputmode' => 'decimal', 'error' => $id === null ? $err('price') : null, 'attrs' => ['data-pret-tinta' => '']])
+        . text_field('price', 'Prețul (lei)', ['id' => "field-price{$sid}", 'value' => $v['price'], 'inputmode' => 'decimal', 'error' => $id === null ? $err('price') : null, 'hint' => 'Cât plătește pacientul; la CAS / Medoc doar suma în plus (0 dacă nimic).', 'attrs' => ['data-pret-tinta' => '']])
         . text_field('discount', 'Reducere (%)', ['id' => "field-discount{$sid}", 'value' => $v['discount'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $id === null ? $err('discount') : null])
+        // CAS / Medoc: who pays the rest and how much (filled in from their list).
+        . select_field('insurer', 'Decontat prin', ['' => '— (fără decont)'] + PROC_INSURERS, ['id' => "field-insurer{$sid}", 'value' => $v['insurer'], 'optional' => true])
+        . text_field('insurer_amount', 'Suma decontată (lei)', ['id' => "field-insurer_amount{$sid}", 'value' => $v['insurer_amount'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Cât plătește CAS / Medoc pentru procedură.', 'error' => $id === null ? $err('insurer_amount') : null])
         . select_field('doctor_id', 'Medicul', $docOptions, ['id' => "field-doctor_id{$sid}", 'value' => $v['doctor_id'], 'error' => $id === null ? $err('doctor_id') : null])
         . select_field('location_id', 'Clinica', $locOptions, ['id' => "field-location_id{$sid}", 'value' => $v['location_id'], 'error' => $id === null ? $err('location_id') : null])
         . text_field('lab', 'Laborator (lei)', ['id' => "field-lab{$sid}", 'value' => $v['lab'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Costul lucrării de laborator, dacă e.'])
@@ -367,7 +390,7 @@ foreach ($rows as $r) {
     $edit = '';
     if ($mayEdit($r)) {
         $ev = ['performed_on' => $r['performed_on'], 'doctor_id' => (string) ($r['doctor_id'] ?? ''), 'location_id' => (string) ($r['location_id'] ?? ''), 'service_id' => (string) ($r['service_id'] ?? ''), 'name' => $r['service_id'] ? '' : $r['name'],
-            'tooth' => (string) $r['tooth'], 'price' => lei_input((int) $r['price']), 'discount' => (int) $r['price'] > 0 && (int) $r['discount'] > 0 ? rtrim(rtrim(number_format((int) $r['discount'] / (int) $r['price'] * 100, 2, ',', ''), '0'), ',') : '',
+            'tooth' => (string) $r['tooth'], 'price' => lei_input((int) $r['price']), 'insurer' => (string) ($r['insurer'] ?? ''), 'insurer_amount' => (int) $r['insurer_amount'] > 0 ? lei_input((int) $r['insurer_amount']) : '', 'discount' => (int) $r['price'] > 0 && (int) $r['discount'] > 0 ? rtrim(rtrim(number_format((int) $r['discount'] / (int) $r['price'] * 100, 2, ',', ''), '0'), ',') : '',
             'lab' => (int) $r['lab_cost'] > 0 ? lei_input((int) $r['lab_cost']) : '', 'lab_id' => (string) ($r['lab_id'] ?? ''), 'lab_new' => '', 'done' => (string) $r['done'], 'notes' => (string) $r['notes'], 'appointment_id' => (string) ($r['appointment_id'] ?? '')];
         $edit = '<details class="mt-2"><summary class="cursor-pointer text-mic text-link underline">Modificați</summary><div class="mt-3 rounded-panou border border-linie p-4">' . $procForm($ev, 'modifica', (int) $r['id'])
             . '<form method="post" class="mt-4 border-t border-linie pt-4" data-confirma="Ștergeți procedura „' . e($r['name']) . '”?">' . csrf_field() . '<input type="hidden" name="op" value="sterge"><input type="hidden" name="id" value="' . (int) $r['id'] . '"><button type="submit" class="' . e(btn('danger', 's')) . '">' . icon('trash-2', 16) . 'Ștergeți procedura</button></form>'
@@ -397,6 +420,7 @@ foreach ($rows as $r) {
         . '<td class="px-3 py-2 cifre">' . e((string) $r['tooth']) . '</td>'
         . '<td class="px-3 py-2"><span class="font-medium">' . e($r['name']) . '</span>'
         . ((int) $r['discount'] > 0 ? '<span class="block text-mic text-discret">Reducere ' . e(lei((int) $r['discount'])) . '</span>' : '')
+        . (isset(PROC_INSURERS[(string) $r['insurer']]) && (int) $r['insurer_amount'] > 0 ? '<span class="block text-mic text-discret">Decontat ' . e(PROC_INSURERS[$r['insurer']]) . ' ' . e(lei((int) $r['insurer_amount'])) . ' + pacient ' . e(lei($due)) . ' = <strong class="font-semibold text-cerneala">' . e(lei((int) $r['insurer_amount'] + $due)) . '</strong></span>' : '')
         . ((int) $r['lab_cost'] > 0 || $r['lab_id'] ? '<span class="block text-mic text-discret">Laborator' . ((int) $r['lab_cost'] > 0 ? ' ' . e(lei((int) $r['lab_cost'])) : '') . ($r['lab_id'] && isset($labOptions[(int) $r['lab_id']]) ? ' · ' . e($labOptions[(int) $r['lab_id']]) : '') . '</span>' : '')
         . ($r['notes'] ? '<span class="block text-mic text-discret">' . e($r['notes']) . '</span>' : '') . $ledgerTag($r) . $edit . '</td>'
         . '<td class="whitespace-nowrap px-3 py-2">' . e($r['doctor'] ?? '—') . ($r['clinic'] ? '<span class="block text-mic text-discret">' . e($r['clinic']) . '</span>' : '') . '</td>'

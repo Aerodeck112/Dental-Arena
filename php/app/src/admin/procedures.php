@@ -193,6 +193,7 @@ function procedure_state_chip(array $p): string
     $due = procedure_due($p);
     [$label, $cls] = match (true) {
         (int) $p['done'] !== 1 => ['Neefectuată', 'border border-dashed border-linie-control text-discret'],
+        $due === 0 && isset(PROC_INSURERS[(string) ($p['insurer'] ?? '')]) => ['Decontat ' . PROC_INSURERS[$p['insurer']], 'bg-menta-pal text-cerneala'],
         $due === 0 => ['Fără plată', 'bg-adancit text-discret'],
         (int) $p['paid'] >= $due => ['Achitată', 'bg-menta-pal text-cerneala'],
         (int) $p['paid'] > 0 => ['Achitată parțial', 'bg-portocaliu-pal text-portocaliu'],
@@ -245,6 +246,29 @@ function procedure_price_options(): array
 function procedure_panel_lists(array $options): array
 {
     return array_map(static fn () => true, array_filter($options, static fn ($items) => $items !== [] && !in_array(false, array_column($items, 'panel_only'), true)));
+}
+
+/** Who pays a part of a procedure besides the patient. */
+const PROC_INSURERS = ['cas' => 'CAS', 'medoc' => 'Medoc'];
+
+/**
+ * The lists of services paid by CAS or Medoc: category name → 'cas' / 'medoc'. CAS: the services
+ * marked CAS in Încasări medici (or named so); Medoc: the Medoc list.
+ *
+ * @return array<string,string>
+ */
+function insurer_categories(): array
+{
+    $groups = function_exists('payout_settings') ? payout_settings()['groups'] : [];
+    $out = [];
+    foreach (db_all('SELECT id, slug, name FROM categories') as $c) {
+        if ($c['slug'] === 'servicii-medoc' || stripos((string) $c['name'], 'medoc') !== false) {
+            $out[(string) $c['name']] = 'medoc';
+        } elseif (($groups[(int) $c['id']] ?? null) === 'cas') {
+            $out[(string) $c['name']] = 'cas';
+        }
+    }
+    return $out;
 }
 
 /**
