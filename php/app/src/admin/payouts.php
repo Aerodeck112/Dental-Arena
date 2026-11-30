@@ -2,8 +2,9 @@
 /**
  * The doctors' share of what was collected (Încasări medici): for a month, each payment on a
  * doctor's procedure, minus its part of the laboratory, gives the base; the doctor gets a percent
- * of it: the one set on the procedure, else the special one of its service (CAS: 40%), else the
- * one of the month's threshold (up to 30.000 lei collected: 30%, over: 45%). All of it editable.
+ * of it: the one set on the procedure, else the doctor's percent for the kind of work
+ * (Stomatologie, CAS, Specialist), else the general one (CAS 40%), else the month's threshold (up
+ * to 30.000 lei collected: 30%, over: 45%). All of it editable.
  * The page asks its own password (010203 at first) besides the account.
  */
 declare(strict_types=1);
@@ -11,7 +12,14 @@ declare(strict_types=1);
 const PAYOUT_PIN_DEFAULT = '010203';
 const PAYOUT_PIN_MINUTES = 30;
 
-/** The rules: thresholds [[from lei, percent], …], how they apply, special percents per service. */
+/** The three kinds of work, each with its percent per doctor. */
+const PAY_GROUPS = ['stomatologie' => 'Stomatologie', 'cas' => 'CAS', 'specialist' => 'Specialist'];
+
+/**
+ * The rules: thresholds [[from lei, percent], …] and how they apply; the kind of each service
+ * (category id → stomatologie / cas / specialist); the general percent of CAS and of Specialist
+ * (null: the threshold's); each doctor's three percents (null: the general one).
+ */
 function payout_settings(): array
 {
     $s = setting('plata_medici');
@@ -26,16 +34,40 @@ function payout_settings(): array
     if ($tiers === [] || $tiers[0][0] !== 0) {
         array_unshift($tiers, [0, $tiers[0][1] ?? 30]);
     }
-    // The services with their own percent; at first, those of CAS (the National Health Insurance House) at 40%.
-    $special = $s['special'] ?? null;
-    if (!is_array($special)) {
-        $special = array_map(static fn ($c) => ['category_id' => (int) $c['id'], 'rate' => 40.0],
-            db_all("SELECT id FROM categories WHERE name REGEXP '(^|[^[:alpha:]])CAS([^[:alpha:]]|$)' OR name LIKE '%Casa Na%' OR slug LIKE '%casa-nationala%'"));
+    // The kind of each service; at first CAS for the services of the Health Insurance House,
+    // Specialist for implantology, surgery and orthodontics, Stomatologie for the rest.
+    $groups = is_array($s['groups'] ?? null) ? array_map('strval', $s['groups']) : [];
+    foreach (db_all('SELECT id, slug, name FROM categories') as $c) {
+        if (isset($groups[(int) $c['id']]) || isset($groups[(string) $c['id']])) {
+            continue;
+        }
+        $old = array_column((array) ($s['special'] ?? []), 'rate', 'category_id');
+        $groups[(int) $c['id']] = match (true) {
+            isset($old[(int) $c['id']]) || preg_match('/(^|[^\p{L}])CAS([^\p{L}]|$)|Casa Na/u', (string) $c['name']) || str_contains((string) $c['slug'], 'casa-nationala') => 'cas',
+            in_array($c['slug'], ['implantologie', 'chirurgie-dento-alveolara', 'ortodontie'], true) => 'specialist',
+            default => 'stomatologie',
+        };
+    }
+    $groups = array_map(static fn ($g) => isset(PAY_GROUPS[$g]) ? $g : 'stomatologie', $groups);
+    $rate = static fn ($v) => $v === null || $v === '' || !is_numeric($v) ? null : max(0, min(100, (float) $v));
+    // The CAS percent saved with the first version (a list of special services) is kept.
+    $firstSpecial = (array) ($s['special'] ?? []);
+    $defaults = [
+        'cas' => $rate($s['defaults']['cas'] ?? ($firstSpecial[0]['rate'] ?? 40)),
+        'specialist' => $rate($s['defaults']['specialist'] ?? null),
+    ];
+    $doctors = [];
+    foreach ((array) ($s['doctors'] ?? []) as $id => $r) {
+        foreach (PAY_GROUPS as $g => $label) {
+            $doctors[(int) $id][$g] = $rate($r[$g] ?? null);
+        }
     }
     return [
         'tiers' => $tiers,
         'mode' => ($s['mode'] ?? 'tot') === 'progresiv' ? 'progresiv' : 'tot',
-        'special' => array_values(array_filter(array_map(static fn ($x) => ['category_id' => (int) ($x['category_id'] ?? 0), 'rate' => max(0, min(100, (float) ($x['rate'] ?? 0)))], $special), static fn ($x) => $x['category_id'] > 0)),
+        'groups' => $groups,
+        'defaults' => $defaults,
+        'doctors' => $doctors,
         'pin_hash' => (string) ($s['pin_hash'] ?? ''),
     ];
 }
@@ -79,17 +111,16 @@ function payout_tier_rate(int $gross, array $rules): float
 /**
  * A month's payments on the doctors' procedures and the doctors' share.
  *
- * @return array<int,array{doctor:string,lines:list<array>,gross:int,special_gross:int,lab:int,base:int,share:int,tier_rate:float,done:array}>
+ * @return array<int,array{doctor:string,lines:list<array>,by_group:array<string,int>,gross:int,lab:int,base:int,share:int,tier_rate:float,rates:array,done:array}>
  */
 function payout_month(string $month, array $locationIds, ?int $ledger = 0): array
 {
     $rules = payout_settings();
-    $special = array_column($rules['special'], 'rate', 'category_id');
     $from = "{$month}-01";
     $to = date('Y-m-t', strtotime($from));
     $in = implode(',', array_map('intval', $locationIds ?: [0]));
     $ledgerSql = $ledger === null ? '' : ($ledger === 0 ? ' AND pp.ledger_user_id IS NULL' : ' AND pp.ledger_user_id = ' . (int) $ledger);
-    $rows = db_all("SELECT i.amount, pp.paid_on, pp.method, p.id AS procedure_id, p.doctor_id, p.name, p.tooth, p.price, p.discount, p.lab_cost, p.lab_id, p.doctor_rate, p.done,
+    $rows = db_all("SELECT i.amount, pp.paid_on, pp.method, p.id AS procedure_id, p.doctor_id, p.name, p.tooth, p.price, p.discount, p.lab_cost, p.lab_id, p.doctor_rate, p.pay_group, p.done,
             p.patient_id, pt.last_name, pt.first_name, s.category_id, c.name AS category, lb.name AS lab_name
         FROM procedure_payment_items i
         JOIN procedure_payments pp ON pp.id = i.payment_id AND pp.cancelled_at IS NULL
@@ -99,23 +130,29 @@ function payout_month(string $month, array $locationIds, ?int $ledger = 0): arra
         WHERE pp.paid_on BETWEEN ? AND ? AND pp.location_id IN ({$in}) AND p.doctor_id IS NOT NULL{$ledgerSql}
         ORDER BY pp.paid_on, pp.id", [$from, $to]);
     $names = array_column(db_all('SELECT id, public_name FROM doctors'), 'public_name', 'id');
+    $blank = static fn (int $d) => ['doctor' => (string) ($names[$d] ?? 'Medic #' . $d), 'lines' => [], 'by_group' => array_fill_keys(array_keys(PAY_GROUPS), 0), 'gross' => 0, 'lab' => 0, 'base' => 0, 'share' => 0, 'tier_rate' => 0.0, 'rates' => [], 'done' => []];
     $out = [];
     foreach ($rows as $r) {
         $d = (int) $r['doctor_id'];
-        $out[$d] ??= ['doctor' => (string) ($names[$d] ?? 'Medic #' . $d), 'lines' => [], 'gross' => 0, 'special_gross' => 0, 'lab' => 0, 'base' => 0, 'share' => 0, 'tier_rate' => 0.0, 'done' => []];
+        $out[$d] ??= $blank($d);
         $due = procedure_due(['done' => 1] + $r);
         $amount = (int) $r['amount'];
         // The laboratory in proportion to what was paid (all of it once the procedure is paid in full).
         $lab = $due > 0 ? min($amount, (int) round((int) $r['lab_cost'] * $amount / $due)) : 0;
-        $isSpecial = $r['category_id'] !== null && isset($special[(int) $r['category_id']]);
-        $out[$d]['lines'][] = $r + ['paid' => $amount, 'lab' => $lab, 'base' => max(0, $amount - $lab), 'special' => $isSpecial ? (float) $special[(int) $r['category_id']] : null];
-        $out[$d][$isSpecial ? 'special_gross' : 'gross'] += $amount;
+        // The kind: set on the work, else its service's, else Stomatologie.
+        $byService = $r['category_id'] !== null ? ($rules['groups'][(int) $r['category_id']] ?? 'stomatologie') : 'stomatologie';
+        $group = isset(PAY_GROUPS[(string) $r['pay_group']]) ? (string) $r['pay_group'] : $byService;
+        $out[$d]['lines'][] = $r + ['paid' => $amount, 'lab' => $lab, 'base' => max(0, $amount - $lab), 'group' => $group, 'group_auto' => $byService];
+        $out[$d]['by_group'][$group] += $amount;
     }
     foreach ($out as $d => &$doc) {
+        // The threshold of the month: on what the doctor collected outside CAS.
+        $doc['gross'] = $doc['by_group']['stomatologie'] + $doc['by_group']['specialist'];
         $doc['tier_rate'] = payout_tier_rate($doc['gross'], $rules);
+        $doc['rates'] = payout_doctor_rates($d, $doc['tier_rate'], $rules);
         foreach ($doc['lines'] as &$l) {
-            $l['rate'] = $l['doctor_rate'] !== null ? (float) $l['doctor_rate'] : ($l['special'] ?? $doc['tier_rate']);
-            $l['rate_from'] = $l['doctor_rate'] !== null ? 'lucrare' : ($l['special'] !== null ? 'special' : 'prag');
+            $l['rate'] = $l['doctor_rate'] !== null ? (float) $l['doctor_rate'] : $doc['rates'][$l['group']]['rate'];
+            $l['rate_from'] = $l['doctor_rate'] !== null ? 'pe lucrare' : $doc['rates'][$l['group']]['from'];
             $l['share'] = (int) round($l['base'] * $l['rate'] / 100);
             $doc['lab'] += $l['lab'];
             $doc['base'] += $l['base'];
@@ -130,10 +167,30 @@ function payout_month(string $month, array $locationIds, ?int $ledger = 0): arra
         FROM procedures p WHERE p.done = 1 AND p.performed_on BETWEEN ? AND ? AND p.location_id IN ({$in}) AND p.doctor_id IS NOT NULL" . ($ledger === null ? '' : ($ledger === 0 ? ' AND p.ledger_user_id IS NULL' : ' AND p.ledger_user_id = ' . (int) $ledger)) . '
         GROUP BY p.doctor_id', [$from, $to]) as $w) {
         $d = (int) $w['doctor_id'];
-        $out[$d] ??= ['doctor' => (string) ($names[$d] ?? 'Medic #' . $d), 'lines' => [], 'gross' => 0, 'special_gross' => 0, 'lab' => 0, 'base' => 0, 'share' => 0, 'tier_rate' => payout_tier_rate(0, $rules), 'done' => []];
+        if (!isset($out[$d])) {
+            $out[$d] = $blank($d);
+            $out[$d]['tier_rate'] = payout_tier_rate(0, $rules);
+            $out[$d]['rates'] = payout_doctor_rates($d, $out[$d]['tier_rate'], $rules);
+        }
         $out[$d]['done'] = ['n' => (int) $w['n'], 'due' => (int) $w['due'], 'paid' => min((int) $w['paid'], (int) $w['due'])];
     }
     uasort($out, static fn ($a, $b) => strcmp($a['doctor'], $b['doctor']));
+    return $out;
+}
+
+/**
+ * A doctor's three percents for the month: the doctor's own, else the general one (CAS 40%;
+ * Specialist when set), else the threshold's. @return array<string,array{rate:float,from:string}>
+ */
+function payout_doctor_rates(int $doctorId, float $tierRate, array $rules): array
+{
+    $out = [];
+    foreach (PAY_GROUPS as $g => $label) {
+        $own = $rules['doctors'][$doctorId][$g] ?? null;
+        $general = $g === 'stomatologie' ? null : $rules['defaults'][$g];
+        $out[$g] = $own !== null ? ['rate' => $own, 'from' => 'al medicului']
+            : ($general !== null ? ['rate' => $general, 'from' => 'general'] : ['rate' => $tierRate, 'from' => 'prag']);
+    }
     return $out;
 }
 
