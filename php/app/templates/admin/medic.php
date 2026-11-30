@@ -41,6 +41,7 @@ $v = [
     'agenda_channel' => (string) ($doc['agenda_channel'] ?? ''),
     'agenda_time' => (string) ($doc['agenda_time'] ?? '07:00'),
     'agenda_alerts' => (string) ($doc['agenda_alerts'] ?? 0),
+    'notify_cancel' => (string) ($doc['notify_cancel'] ?? 1),
 ];
 
 // „Trimiteți acum”: today's programme (or the next day with appointments) to the doctor, now.
@@ -73,6 +74,7 @@ if (is_post()) {
     }
     $v['agenda_channel'] = isset(AGENDA_CHANNELS[post('agenda_channel')]) ? post('agenda_channel') : '';
     $v['agenda_alerts'] = post('agenda_alerts') === '1' ? '1' : '0';
+    $v['notify_cancel'] = post('notify_cancel') === '1' ? '1' : '0';
     if ($v['phone'] !== '' && phone_e164($v['phone']) === null) {
         $errors['phone'] = 'Scrieți numărul ca 0744 123 456.';
     } elseif (in_array($v['agenda_channel'], ['whatsapp', 'sms'], true) && phone_ro_mobile($v['phone']) === null) {
@@ -127,6 +129,7 @@ if (is_post()) {
             'agenda_channel' => $v['agenda_channel'] !== '' ? $v['agenda_channel'] : null,
             'agenda_time' => $v['agenda_time'],
             'agenda_alerts' => (int) $v['agenda_alerts'],
+            'notify_cancel' => (int) $v['notify_cancel'],
         ];
         if ($photo !== null) {
             $row['photo_path'] = $photo['path'];
@@ -215,6 +218,7 @@ $agenda = admin_section_open('Programul zilei, pe telefon', 'agenda', 'În fieca
     . '<div class="grid gap-4 sm:grid-cols-2">' . text_field('phone', 'Mobilul medicului', ['type' => 'tel', 'value' => $v['phone'], 'optional' => true, 'error' => $errors['phone'] ?? null])
     . text_field('agenda_time', 'La ce oră', ['type' => 'time', 'value' => $v['agenda_time'], 'step' => 900, 'hint' => 'Pleacă de la această oră, cel târziu în 3 ore (la prima deschidere a panoului, dacă nu e cron). Dacă prima programare e mai devreme, alegeți o oră înaintea ei.']) . '</div>'
     . text_field('email', 'E-mailul medicului', ['type' => 'email', 'value' => $v['email'], 'optional' => true, 'error' => $errors['email'] ?? null])
+    . checkbox_field('notify_cancel', 'E-mail când i se anulează o programare', ['checked' => $v['notify_cancel'] === '1', 'description' => 'Pe adresa de mai sus (sau a contului lui din panou): pacientul, ziua și ora, cine a anulat și de ce. Nu și când o anulează chiar medicul.'])
     . checkbox_field('agenda_alerts', 'Cu alertele medicale ale pacienților', ['checked' => $v['agenda_alerts'] === '1', 'description' => 'Alergii, anticoagulante, sarcină etc. Sunt date de sănătate: bifați doar dacă telefonul medicului e protejat.'])
     . '<p class="text-mic text-discret">Pe WhatsApp e nevoie de un șablon aprobat de Meta (Setări → Mesaje → „Programul zilei”); până atunci pleacă prin SMS.</p></div>'
     . '<div class="min-w-0"><p class="mb-2 text-mic font-semibold text-discret">Cum arată</p>' . $preview . '</div></div></section>';

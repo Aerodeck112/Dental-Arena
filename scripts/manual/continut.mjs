@@ -581,6 +581,8 @@ ${rol === "medic" ? `<p>Setarea o face administratorul, în Echipa → profilul 
   `Bifați ${b("Cu alertele medicale ale pacienților")} doar dacă telefonul medicului e protejat (sunt date de sănătate).`,
   `${b("Salvați")}. Cu ${b("Trimiteți acum programul medicului (probă)")} verificați că ajunge.`,
 ])}
+<h3>E-mail când se anulează o programare</h3>
+<p>Când o programare a ${rol === "medic" ? "dumneavoastră" : "medicului"} (de azi sau din zilele următoare) e anulată de recepție sau de pacient din linkul primit, ${rol === "medic" ? "primiți" : "medicul primește"} un e-mail pe adresa din ${b("Echipa")} → medic → ${b("E-mailul medicului")} (sau pe a contului din panou): pacientul, ziua și ora, clinica, cine a anulat și de ce. Când o anulează chiar medicul, nu. ${rol === "medic" ? "" : `Se oprește debifând ${b("E-mail când i se anulează o programare")}, în același chenar.`}</p>
 ${atentie("Pe WhatsApp, Meta cere un șablon aprobat (vezi capitolul despre mesaje: textul propus e în Setări → Mesaje → „Programul zilei”). Până la aprobare, programul pleacă prin SMS. Mesajul pleacă la oră doar dacă rulează Cron Job-ul la 5 minute.")}`}`,
 });
 

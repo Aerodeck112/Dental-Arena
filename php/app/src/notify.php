@@ -655,9 +655,56 @@ function notify_appointment(string $what, int $appointmentId): void
             // (Echipa → medic) gets only the programme of the morning (October 2026).
             notify_staff($staff, $others, $vars, ['appointment_id' => $appointmentId]);
         }
+        if ($what === 'programare-anulata' && substr($a['starts_at'], 0, 10) >= date('Y-m-d')) {
+            notify_doctor_cancelled($a, $vars);
+        }
     } catch (Throwable $e) {
         app_log('error', "notify_appointment({$what}): " . $e->getMessage());
     }
+}
+
+/**
+ * An appointment cancelled (today or later): an e-mail to its doctor, at the address in Echipa →
+ * medic (else the doctor's panel account), unless switched off there, the doctor cancelled it
+ * himself, or the same address already gets it from „Contul meu”.
+ */
+function notify_doctor_cancelled(array $a, array $vars): int
+{
+    $doctor = db_one('SELECT * FROM doctors WHERE id = ?', [(int) $a['doctor_id']]);
+    if ($doctor === null || (int) ($doctor['notify_cancel'] ?? 1) !== 1) {
+        return 0;
+    }
+    $me = current_user();
+    if ($me !== null && (int) ($me['doctor_id'] ?? 0) === (int) $doctor['id']) {
+        return 0;
+    }
+    $users = users_of_doctor((int) $doctor['id']);
+    $to = filter_var((string) $doctor['email'], FILTER_VALIDATE_EMAIL) ? (string) $doctor['email'] : (string) ($users[0]['email'] ?? '');
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        return 0;
+    }
+    foreach ($users as $u) {
+        if (strcasecmp((string) $u['email'], $to) === 0 && in_array('email', user_notify_prefs($u)['staff-programare-anulata'] ?? [], true)) {
+            return 0;
+        }
+    }
+    $who = ($a['cancelled_by'] ?? '') === 'pacient' ? 'pacientul, din linkul primit' : ($me !== null ? (string) $me['name'] : 'clinica');
+    $reason = trim((string) ($a['cancel_reason'] ?? ''));
+    $body = "Bună ziua, Dr. {$doctor['last_name']},\n\n"
+        . "Programarea de mai jos a fost anulată:\n\n"
+        . "Pacientul: {$vars['pacient']}\n"
+        . "Data: {$vars['data']}, ora {$vars['ora']}\n"
+        . "Clinica: {$vars['clinica']}\n"
+        . ($vars['motiv'] !== '' ? "Motivul vizitei: {$vars['motiv']}\n" : '')
+        . "Anulată de: {$who}\n"
+        . ($reason !== '' && ($a['cancelled_by'] ?? '') !== 'pacient' ? "Motivul anulării: {$reason}\n" : '')
+        . "\nCalendarul: " . absolute_url('/admin/calendar?data=' . substr($a['starts_at'], 0, 10)) . "\n\nDental Arena";
+    return (int) (bool) queue_message([
+        'event' => 'staff-programare-anulata', 'doctor_id' => (int) $doctor['id'], 'appointment_id' => (int) $a['id'],
+        'channel' => 'email', 'to_address' => $to,
+        'subject' => "Programare anulată: {$vars['pacient']}, {$vars['data']} ora {$vars['ora']}",
+        'body' => $body, 'send_after' => now_sql(),
+    ]);
 }
 
 // ── Sending ──────────────────────────────────────────────────────────────────

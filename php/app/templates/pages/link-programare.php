@@ -70,6 +70,8 @@ if ($a !== null && is_post()) {
     }
     if (post('op') === 'anuleaza' && $canCancel) {
         set_appointment_status((int) $a['id'], 'anulat', ['id' => null], 'Anulată de pacient din link', 'pacient');
+        // The doctor's e-mail (and the other notices) leave right after the page.
+        send_queue_after_response();
         $who = db_one('SELECT * FROM patients WHERE id = ?', [(int) $a['patient_id']]);
         $to = $clinic['email'] ?? (string) setting('notify_email');
         @send_mail($to, 'Programare anulată de pacient: ' . patient_name($who), "Pacientul a anulat programarea din linkul primit:\n\n" . patient_name($who) . ', ' . format_phone((string) $who['phone']) . "\n" . day_label($a['starts_at']) . ', ora ' . substr($a['starts_at'], 11, 5) . ', ' . ($doctor['public_name'] ?? '') . "\n\nOra este acum liberă în calendar.\n" . absolute_url('/admin/programari/' . (int) $a['id']) . "\n");

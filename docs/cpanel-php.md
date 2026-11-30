@@ -985,3 +985,12 @@ din copia bazei de date nu mai pot fi citite.
   codul. Cookie-ul vechi, comun, e încă primit.
 - Ieșirea automată după inactivitate: implicit 8 ore (era o oră); migrarea
   `037_idle_eight_hours.php` trece regula salvată de la 60 la 480 de minute (alte valori rămân).
+
+## E-mail către medic la anularea unei programări (decembrie 2026)
+
+- Migrarea `038_doctor_cancel_email.sql`: `doctors.notify_cancel` (implicit 1; Echipa → medic →
+  „E-mail când i se anulează o programare”).
+- `notify_doctor_cancelled()` (din `notify_appointment('programare-anulata')`): programare de azi sau
+  din viitor anulată de clinică sau de pacient (link) → e-mail pe `doctors.email`, altfel pe e-mailul
+  contului medicului; nu când anulează medicul însuși și nu dublat cu alegerea din „Contul meu”.
+  Pagina linkului pacientului pornește trimiterea imediat (`send_queue_after_response()`).
