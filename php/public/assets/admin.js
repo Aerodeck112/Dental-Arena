@@ -184,6 +184,27 @@
       });
     }
   });
+  // Sterilization, a new cycle: a usual content clicked goes in the first empty row (one pouch),
+  // or adds one more pouch to the row that has it already.
+  Array.prototype.forEach.call(document.querySelectorAll("[data-plic-continuturi]"), function (box) {
+    var form = box.closest("form");
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-continut]");
+      if (!b) return;
+      var name = b.getAttribute("data-continut");
+      var rows = Array.prototype.map.call(form.querySelectorAll("input[name$='[continut]']"), function (c) {
+        return { c: c, n: form.querySelector("input[name='" + c.name.replace("[continut]", "[nr]") + "']") };
+      });
+      var row = rows.filter(function (r) { return r.c.value.trim().toLowerCase() === name.toLowerCase(); })[0]
+        || rows.filter(function (r) { return r.c.value.trim() === ""; })[0];
+      if (!row) {
+        alert("Toate rândurile sunt pline. Măriți numărul la un rând sau înregistrați ciclul.");
+        return;
+      }
+      row.c.value = name;
+      row.n.value = String((parseInt(row.n.value, 10) || 0) + 1);
+    });
+  });
   // Print pages: the „Tipăriți” button.
   Array.prototype.forEach.call(document.querySelectorAll("[data-tipareste]"), function (b) {
     b.addEventListener("click", function () {

@@ -93,11 +93,11 @@ foreach ($allowed as $l) {
 }
 $rows = '';
 $posted = (array) ($_POST['plic'] ?? []);
-for ($i = 0; $i < 6; $i++) {
-    $c = (string) ($posted[$i]['continut'] ?? ($i === 0 ? ($contents[0] ?? '') : ''));
+for ($i = 0; $i < 10; $i++) {
+    $c = (string) ($posted[$i]['continut'] ?? '');
     $rows .= '<div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">'
-        . '<input name="plic[' . $i . '][continut]" value="' . e($c) . '" list="continuturi" maxlength="120" aria-label="Conținutul plicului ' . ($i + 1) . '" placeholder="Conținutul (de exemplu Set extracție)" class="' . e(input_classes('h-control')) . '">'
-        . '<input name="plic[' . $i . '][nr]" value="' . e((string) ($posted[$i]['nr'] ?? ($i === 0 ? '1' : ''))) . '" inputmode="numeric" aria-label="Câte plicuri" placeholder="Câte" class="' . e(input_classes('h-control')) . ' cifre"></div>';
+        . '<input name="plic[' . $i . '][continut]" value="' . e($c) . '" list="continuturi" maxlength="120" aria-label="Conținutul plicului ' . ($i + 1) . '" placeholder="Conținutul (sau alegeți dedesubt)" class="' . e(input_classes('h-control')) . '">'
+        . '<input name="plic[' . $i . '][nr]" value="' . e((string) ($posted[$i]['nr'] ?? '')) . '" inputmode="numeric" aria-label="Câte plicuri" placeholder="Câte" class="' . e(input_classes('h-control')) . ' cifre"></div>';
 }
 $form = admin_section_open('Ciclu nou', 'ciclu-nou', 'După fiecare ciclu al autoclavului: ce plicuri au intrat. Se face câte o etichetă pe plic, de tipărit pe imprimanta de etichete (62 mm).')
     . '<form method="post" enctype="multipart/form-data" novalidate class="mt-4 flex flex-col gap-4">' . csrf_field() . '<input type="hidden" name="op" value="ciclu">' . error_summary($errors)
@@ -109,7 +109,11 @@ $form = admin_section_open('Ciclu nou', 'ciclu-nou', 'După fiecare ciclu al aut
     . '</div>'
     . '<fieldset id="field-plic" tabindex="-1" class="flex flex-col gap-2"><legend class="mb-1 text-control font-medium">Plicurile</legend>'
     . '<datalist id="continuturi">' . implode('', array_map(static fn ($c) => '<option value="' . e($c) . '">', $contents)) . '</datalist>'
-    . $rows . field_error('field-plic-error', $errors['plic'] ?? null) . '</fieldset>'
+    . $rows . field_error('field-plic-error', $errors['plic'] ?? null)
+    // The usual contents as buttons: a click puts it in the first empty row, again adds one more pouch.
+    . ($contents !== [] ? '<p class="mt-2 text-mic text-discret">Alegeți repede (un clic = un plic):</p><div class="flex flex-wrap gap-1.5" data-plic-continuturi>'
+        . implode('', array_map(static fn ($c) => '<button type="button" data-continut="' . e($c) . '" class="rounded-chip border border-linie-control bg-suprafata px-2.5 py-1 text-mic hover:bg-menta-pal">' . e($c) . '</button>', $contents)) . '</div>' : '')
+    . '</fieldset>'
     . '<div class="flex min-w-0 flex-col gap-1.5">' . field_label('field-raport', 'Raportul autoclavului (fișierul .txt)', true)
     . '<p id="field-raport-hint" class="-mt-0.5 text-mic text-discret">Fișierul dat de autoclav pentru acest ciclu. Datele lui apar în panou și pe pagina deschisă de codul QR de pe etichetă. Se poate atașa și mai târziu, din lista ciclurilor.</p>'
     . '<input id="field-raport" type="file" name="raport" accept=".txt,text/plain" aria-describedby="field-raport-hint" class="w-full min-w-0 max-w-full text-corp file:mr-3 file:rounded-control file:border file:border-linie-control file:bg-suprafata file:px-3 file:py-2"></div>'

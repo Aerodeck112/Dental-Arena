@@ -10,7 +10,7 @@ declare(strict_types=1);
 const STERIL_DEFAULTS = [
     'autoclaves' => "Autoclav 1",
     'programs' => "134 °C, 4 min\n121 °C, 20 min",
-    'contents' => "Set consultație\nSet extracție\nSet chirurgie\nSet endodonție\nSet detartraj\nSet implant\nFreze\nInstrument individual",
+    'contents' => "Set consultație\nSet consultație simplu\nInstrument chirurgie\nInstrument implanto\nTrusă implanto\nTrusă chirurgie\nClemă digă\nAnsă\nFreze\nFreză os\nFreză pivot\nAce endo\nClește extracție\nElevator\nComprese sterile\nLingura Black\nSondă paro\nSeringă anestezie\nFoarfecă\nPiesă dreaptă\nPiesă implanto\nChiuretă\nSistem digă\nCiocănitoare\nMatrici\nInstrument consult\nBont scanare",
     'days' => 180,
     'label_height' => 40,
 ];

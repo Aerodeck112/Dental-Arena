@@ -905,3 +905,7 @@ din copia bazei de date nu mai pot fi citite.
 - Fișierul autoclavului se citește și când e UTF-16 fără marcaj, are zerouri (NUL) la final sau coduri
   de imprimantă; se refuză doar pozele, PDF-urile, arhivele și fișierele binare. Rezultatul ciclului
   se recunoaște și în germană și italiană (Ergebnis / Esito, erfolgreich / superato, Fehler / errore).
+- Conținuturile plicurilor (migrarea `031_sterilization_contents.php`): lista clinicii (Set
+  consultație, Set consultație simplu, Instrument chirurgie … Bont scanare, 27), în Setări sterilizare;
+  la Ciclu nou apar ca butoane: un clic pune conținutul în primul rând liber, încă un clic adaugă
+  un plic. 10 rânduri de plicuri.

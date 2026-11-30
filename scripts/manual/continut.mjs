@@ -625,7 +625,7 @@ export const sterilizare = () => ({
   html: `
 <p>${b("Sterilizare")} din meniu ține evidența ciclurilor autoclavului și face etichetele plicurilor, pe imprimanta de etichete de 62 mm.</p>
 ${pasi([
-  `După ciclu: ${b("Ciclu nou")}, alegeți autoclavul și programul, scrieți plicurile (de exemplu „Set extracție” × 4, „Set consultație” × 2), atașați la ${b("Raportul autoclavului")} fișierul .txt dat de autoclav pentru acest ciclu și apăsați ${b("Înregistrați și tipăriți etichetele")}.`,
+  `După ciclu: ${b("Ciclu nou")}, alegeți autoclavul și programul, alegeți plicurile cu butoanele de sub rânduri (un clic = un plic: de exemplu „Trusă implanto” de 3 ori, „Freză os” o dată) sau scrieți-le, atașați la ${b("Raportul autoclavului")} fișierul .txt dat de autoclav pentru acest ciclu și apăsați ${b("Înregistrați și tipăriți etichetele")}.`,
   `${b("Tipăriți")}: la imprimanta de etichete alegeți hârtia de 62 mm, margini „Niciuna”, scala 100%. Fiecare etichetă iese separat; lipiți-o pe plic.`,
   `Când deschideți un plic la pacient: în fișa lui, fila ${b("Sterilizare")} → ${b("Plicurile folosite")}, scrieți sau citiți codul de pe etichetă (cititorul de coduri, ori scanați codul QR cu telefonul) → ${b("Treceți plicul")}.`,
 ])}
