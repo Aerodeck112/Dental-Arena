@@ -137,6 +137,7 @@ if (is_post() && $writable) {
                     db_update('procedures', $row + ['tooth' => $teeth !== [] ? mb_substr(implode(', ', $teeth), 0, 40) : null], 'id = :id', ['id' => (int) $edit['id']]);
                     // A lower price: what was paid over it goes back to the advance.
                     db_run('DELETE FROM procedure_payment_items WHERE procedure_id = ?', [(int) $edit['id']]);
+                    plan_item_follow_procedure((int) $edit['id']);
                 } else {
                     foreach ($teeth !== [] ? $teeth : [null] as $t) {
                         db_insert('procedures', $row + [
@@ -164,7 +165,10 @@ if (is_post() && $writable) {
             $method = isset(PROC_PAY_METHODS[post('pay_method')]) && post('pay_method') !== 'qdental' ? post('pay_method') : 'numerar';
             if (in_array($what, ['efectuata', 'neefectuata'], true) && can('procedures', $user) && ($what === 'efectuata' || $paidOn === 0)) {
                 db_tx(static function () use ($r, $what, $pid, $scope): void {
-                    db_update('procedures', ['done' => $what === 'efectuata' ? 1 : 0, 'updated_at' => now_sql()], 'id = :id', ['id' => (int) $r['id']]);
+                    // A work of a treatment plan is done today (it was put in the file when the plan began).
+                    $day = $what === 'efectuata' && $r['plan_item_id'] !== null && (int) $r['done'] !== 1 ? ['performed_on' => date('Y-m-d')] : [];
+                    db_update('procedures', ['done' => $what === 'efectuata' ? 1 : 0, 'updated_at' => now_sql()] + $day, 'id = :id', ['id' => (int) $r['id']]);
+                    plan_item_follow_procedure((int) $r['id']);
                     procedures_allocate($pid, $scope);
                 });
                 audit('procedura-stare', $r['name'] . ': ' . ($what === 'efectuata' ? 'efectuată' : 'neefectuată'), null, $pid);
@@ -288,8 +292,16 @@ $tiles = '<div class="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">'
     . $tile('Total de plată', $sum['total'])
     . $tile('Achitat', $sum['paid'], 'border-actiune/40')
     . $tile('Rămas de plată', $sum['rest'], $sum['rest'] > 0 ? 'border-carmin bg-carmin-pal' : '')
-    . $tile('Avans (plătit în plus)', $sum['advance'])
+    . $tile('Avans (plătit înainte)', $sum['advance'])
     . '</div>';
+// The works not done yet (a treatment plan begun): what they will cost, and the advance kept for them.
+$pending = array_filter(patient_procedures($pid, $scope), static fn ($r) => (int) $r['done'] !== 1);
+if ($pending !== []) {
+    $pendingValue = array_sum(array_map(static fn ($r) => procedure_due(['done' => 1] + $r), $pending));
+    $tiles .= '<p class="-mt-4 mb-8 rounded-panou border border-linie bg-suprafata p-4 text-corp">' . admin_icon('clipboard-list', 18, 'mr-1 inline align-[-3px] text-discret')
+        . 'De efectuat: <strong>' . e(count_ro(count($pending), 'o lucrare', 'lucrări')) . '</strong>, în valoare de <strong class="cifre">' . e(lei($pendingValue)) . '</strong>'
+        . ($sum['advance'] > 0 ? '; avansul de <strong class="cifre">' . e(lei($sum['advance'])) . '</strong> se trece singur pe ele, pe măsură ce se efectuează' : '') . '.</p>';
+}
 
 // ── „Adaugă procedură” ──
 $priceList = procedure_price_options();
@@ -383,6 +395,8 @@ $addSection = $writable ? '<details id="adauga" class="mb-8 rounded-panou border
     . '<div class="mt-4">' . ($errors !== [] && post('op') === 'adauga' ? error_summary($errors) : '') . $procForm($v, 'adauga', null) . '</div></details>' : '';
 
 // ── The list ──
+// The plan of each work that came from a treatment plan (for the link under its name).
+$planOf = array_map('intval', array_column(db_all('SELECT t.id, t.plan_id FROM treatment_plan_items t JOIN treatment_plans tp ON tp.id = t.plan_id WHERE tp.patient_id = ?', [$pid]), 'plan_id', 'id'));
 $th = 'px-3 py-2 text-left text-mic font-semibold text-discret';
 $list = '';
 foreach ($rows as $r) {
@@ -422,7 +436,7 @@ foreach ($rows as $r) {
         . ((int) $r['discount'] > 0 ? '<span class="block text-mic text-discret">Reducere ' . e(lei((int) $r['discount'])) . '</span>' : '')
         . (isset(PROC_INSURERS[(string) $r['insurer']]) && (int) $r['insurer_amount'] > 0 ? '<span class="block text-mic text-discret">Decontat ' . e(PROC_INSURERS[$r['insurer']]) . ' ' . e(lei((int) $r['insurer_amount'])) . ' + pacient ' . e(lei($due)) . ' = <strong class="font-semibold text-cerneala">' . e(lei((int) $r['insurer_amount'] + $due)) . '</strong></span>' : '')
         . ((int) $r['lab_cost'] > 0 || $r['lab_id'] ? '<span class="block text-mic text-discret">Laborator' . ((int) $r['lab_cost'] > 0 ? ' ' . e(lei((int) $r['lab_cost'])) : '') . ($r['lab_id'] && isset($labOptions[(int) $r['lab_id']]) ? ' · ' . e($labOptions[(int) $r['lab_id']]) : '') . '</span>' : '')
-        . ($r['notes'] ? '<span class="block text-mic text-discret">' . e($r['notes']) . '</span>' : '') . $ledgerTag($r) . $edit . '</td>'
+        . ($r['notes'] ? '<span class="block text-mic text-discret">' . ($r['plan_item_id'] !== null && isset($planOf[(int) $r['plan_item_id']]) ? '<a class="text-link underline underline-offset-4" href="/admin/pacienti/' . $pid . '/planuri/' . (int) $planOf[(int) $r['plan_item_id']] . '">' . e($r['notes']) . '</a>' : e($r['notes'])) . '</span>' : '') . $ledgerTag($r) . $edit . '</td>'
         . '<td class="whitespace-nowrap px-3 py-2">' . e($r['doctor'] ?? '—') . ($r['clinic'] ? '<span class="block text-mic text-discret">' . e($r['clinic']) . '</span>' : '') . '</td>'
         . '<td class="px-3 py-2 text-right cifre whitespace-nowrap">' . e(lei($due)) . '</td>'
         . '<td class="px-3 py-2 text-right cifre whitespace-nowrap">' . e(lei((int) $r['paid'])) . '</td>'
@@ -480,6 +494,7 @@ $payForm = $canPay ? '<form method="post" novalidate data-plata-procedura data-r
     // The patient's whole rest, with a button that puts it in „Suma” (on the oldest first).
     . ($sum['rest'] > 0 ? '<p class="flex flex-wrap items-center gap-3 rounded-control bg-fundal px-3 py-2 text-corp">Total de plată al pacientului: <strong class="cifre">' . e(lei($sum['rest'])) . '</strong>'
         . (count($unpaid) > 1 ? '<button type="button" data-plata-tot class="' . e(btn('secondary', 's')) . '">Încasați tot restul</button>' : '') . '</p>' : '')
+    . ($unpaid === [] && $pending !== [] ? '<p class="rounded-control bg-fundal px-3 py-2 text-corp">Nu e nimic efectuat de plată: suma încasată rămâne <strong>avans</strong> și se trece singură pe lucrările planului, pe măsură ce se efectuează.</p>' : '')
     . ($unpaid !== [] ? select_field('procedura', 'Pentru procedura', $targetOptions, ['value' => $targetDefault, 'error' => $err('procedura'), 'hint' => 'Plata se trece pe procedura aleasă (se poate și o parte din ea); ce e peste restul ei merge pe celelalte, de la cea mai veche.']) : '')
     . '<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">'
     . text_field('amount', 'Suma (lei)', ['value' => $amountDefault, 'inputmode' => 'decimal', 'error' => $err('amount'), 'hint' => 'O parte e în regulă: de exemplu 100 lei din tratamentul de canal.'])

@@ -959,3 +959,16 @@ din copia bazei de date nu mai pot fi citite.
   completează singur decontul cu prețul din listă și pune prețul pacientului 0 (admin.js,
   `data-decont`). La Încasări medici decontul intră ca rând „decontat CAS / Medoc” în luna lucrării,
   iar laboratorul se împarte pe toată valoarea (decont + pacient).
+
+## Planul activat: lucrările în Proceduri și plăți (decembrie 2026)
+
+- Migrarea `036_plan_procedures.sql`: `procedures.plan_item_id`, `treatment_plans.activated_at`.
+- „Activați planul” (`plan_activate()` în `src/admin/procedures.php`): fiecare lucrare neanulată și
+  netrecută devine procedură neefectuată (source `plan`), reducerea planului împărțită proporțional;
+  planul Ciornă / Prezentat devine Acceptat. Lucrările adăugate după aceea se trec cu același buton.
+- Legătura merge în ambele sensuri: efectuat / neefectuat în fișă → linia planului
+  (`plan_item_follow_procedure()`), Efectuat în plan → procedura (data de azi); anulat în plan sau
+  planul anulat → procedura nefăcută și neplătită se șterge. `plan_refresh_status()`: În curs,
+  Finalizat când toate liniile neanulate sunt efectuate.
+- Avansul: o plată fără procedură efectuată rămâne avans și `procedures_allocate()` o trece pe
+  lucrări când se efectuează.

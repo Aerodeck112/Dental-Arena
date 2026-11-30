@@ -891,6 +891,7 @@ const AUDIT_LABELS = [
     'export-raport' => 'Export raport',
     'plan-nou' => 'Plan de tratament nou',
     'plan' => 'Plan de tratament modificat',
+    'plan-activat' => 'Plan de tratament activat (lucrările în fișă)',
     'plan-tiparit' => 'Plan de tratament tipărit',
     'plan-linie-noua' => 'Lucrare adăugată în plan',
     'plan-linie' => 'Lucrare din plan modificată',

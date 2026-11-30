@@ -285,3 +285,99 @@ function clinic_service_lists(): array
     }
     return $out;
 }
+
+// ── Treatment plans → procedures ───────────────────────────────────────────────────────────
+
+/** The plan's lines already in the patient's procedures: plan item id → procedure (with what was paid). */
+function plan_item_procedures(int $planId): array
+{
+    $out = [];
+    foreach (db_all('SELECT p.*, COALESCE((SELECT SUM(i.amount) FROM procedure_payment_items i JOIN procedure_payments pp ON pp.id = i.payment_id WHERE i.procedure_id = p.id AND pp.cancelled_at IS NULL), 0) AS paid
+        FROM procedures p JOIN treatment_plan_items t ON t.id = p.plan_item_id WHERE t.plan_id = ?', [$planId]) as $r) {
+        $out[(int) $r['plan_item_id']] = $r;
+    }
+    return $out;
+}
+
+/**
+ * „Activați planul”: every line of the plan not cancelled and not yet in the procedures goes there,
+ * not done (or done, if marked so in the plan), with its doctor, tooth, price and discount (the
+ * plan's own discount shared over the lines by their value). A plan still a draft or presented
+ * becomes accepted. Call inside a transaction. Returns how many procedures were added.
+ */
+function plan_activate(array $plan, array $user, int $locationId): int
+{
+    $items = array_values(array_filter(plan_items((int) $plan['id']), static fn ($i) => $i['status'] !== 'anulat'));
+    $moved = plan_item_procedures((int) $plan['id']);
+    $net = static fn (array $i) => max(0, (int) $i['quantity'] * (int) $i['unit_price'] - (int) $i['discount']);
+    $all = array_sum(array_map($net, $items));
+    $planDiscount = min((int) $plan['discount'], $all);
+    $n = 0;
+    foreach ($items as $i) {
+        if (isset($moved[(int) $i['id']])) {
+            continue;
+        }
+        $gross = (int) $i['quantity'] * (int) $i['unit_price'];
+        $share = $all > 0 ? (int) round($planDiscount * $net($i) / $all) : 0;
+        $doc = $i['doctor_id'] !== null ? (int) $i['doctor_id'] : ($plan['doctor_id'] !== null ? (int) $plan['doctor_id'] : null);
+        $done = $i['status'] === 'efectuat';
+        db_insert('procedures', [
+            'patient_id' => (int) $plan['patient_id'], 'location_id' => $locationId, 'doctor_id' => $doc,
+            'service_id' => $i['service_id'] !== null ? (int) $i['service_id'] : null,
+            'performed_on' => $done && $i['performed_at'] ? substr((string) $i['performed_at'], 0, 10) : date('Y-m-d'),
+            'tooth' => $i['tooth'] !== null ? (string) $i['tooth'] : null,
+            'name' => mb_substr($i['description'] . ((int) $i['quantity'] > 1 ? ' × ' . (int) $i['quantity'] : ''), 0, 255),
+            'price' => $gross, 'discount' => min($gross, (int) $i['discount'] + $share), 'done' => $done ? 1 : 0,
+            'notes' => mb_substr('Din planul „' . $plan['title'] . '”', 0, 500), 'source' => 'plan', 'plan_item_id' => (int) $i['id'],
+            'ledger_user_id' => proc_new_ledger($user, 'medic', $doc), 'created_by' => (int) $user['id'], 'created_at' => now_sql(), 'updated_at' => now_sql(),
+        ]);
+        $n++;
+    }
+    $row = ['activated_at' => $plan['activated_at'] ?? now_sql(), 'updated_at' => now_sql()];
+    if (in_array($plan['status'], ['ciorna', 'prezentat'], true)) {
+        $row += ['status' => 'acceptat', 'accepted_at' => now_sql()];
+        db_run("UPDATE treatment_plan_items SET status = 'acceptat' WHERE plan_id = ? AND status = 'propus'", [(int) $plan['id']]);
+    }
+    db_update('treatment_plans', $row, 'id = :id', ['id' => (int) $plan['id']]);
+    plan_refresh_status((int) $plan['id']);
+    procedures_allocate((int) $plan['patient_id']);
+    return $n;
+}
+
+/** A plan with work done is „în curs”; with all of it done, „finalizat”. */
+function plan_refresh_status(int $planId): void
+{
+    $plan = db_one('SELECT * FROM treatment_plans WHERE id = ?', [$planId]);
+    if ($plan === null || !in_array($plan['status'], ['acceptat', 'in-curs', 'finalizat'], true)) {
+        return;
+    }
+    $items = array_filter(plan_items($planId), static fn ($i) => $i['status'] !== 'anulat');
+    $done = count(array_filter($items, static fn ($i) => $i['status'] === 'efectuat'));
+    $to = match (true) {
+        $items !== [] && $done === count($items) => 'finalizat',
+        $done > 0 => 'in-curs',
+        default => $plan['status'] === 'finalizat' ? 'in-curs' : $plan['status'],
+    };
+    if ($to !== $plan['status']) {
+        db_update('treatment_plans', ['status' => $to, 'updated_at' => now_sql()], 'id = :id', ['id' => $planId]);
+    }
+}
+
+/** A procedure from a plan marked done or not done: its plan line follows. */
+function plan_item_follow_procedure(int $procedureId): void
+{
+    $p = db_one('SELECT * FROM procedures WHERE id = ?', [$procedureId]);
+    if ($p === null || $p['plan_item_id'] === null) {
+        return;
+    }
+    $item = db_one('SELECT * FROM treatment_plan_items WHERE id = ?', [(int) $p['plan_item_id']]);
+    if ($item === null || $item['status'] === 'anulat') {
+        return;
+    }
+    if ((int) $p['done'] === 1 && $item['status'] !== 'efectuat') {
+        db_update('treatment_plan_items', ['status' => 'efectuat', 'performed_at' => $p['performed_on'] . ' ' . date('H:i:s'), 'performed_by' => $p['doctor_id']], 'id = :id', ['id' => (int) $item['id']]);
+    } elseif ((int) $p['done'] !== 1 && $item['status'] === 'efectuat') {
+        db_update('treatment_plan_items', ['status' => 'acceptat', 'performed_at' => null, 'performed_by' => null], 'id = :id', ['id' => (int) $item['id']]);
+    }
+    plan_refresh_status((int) $item['plan_id']);
+}
