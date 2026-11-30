@@ -41,6 +41,27 @@ $it = [
     'discount' => $editItem && (int) $editItem['discount'] > 0 ? lei_input((int) $editItem['discount']) : '',
 ];
 
+// The clinic of the works put in the patient's file: the plan's, else the user's, else the first allowed.
+$fileClinic = static function () use ($plan, $user, $names): ?int {
+    $allowedLocs = allowed_location_ids($user);
+    $loc = admin_int(post('location_id'));
+    return $loc !== null && isset($names[$loc]) && in_array($loc, $allowedLocs, true) ? $loc
+        : ($plan !== null && $plan['location_id'] !== null && in_array((int) $plan['location_id'], $allowedLocs, true) ? (int) $plan['location_id'] : (current_clinic_id($user) ?? ($allowedLocs[0] ?? null)));
+};
+// A plan accepted (or begun) has all its works in the patient's file: what is not there yet goes there.
+$toFile = static function (int $planId) use ($user, $fileClinic, $pid): int {
+    $fresh = db_one('SELECT * FROM treatment_plans WHERE id = ?', [$planId]);
+    $loc = $fileClinic();
+    if ($fresh === null || $loc === null || !in_array($fresh['status'], ['acceptat', 'in-curs', 'finalizat'], true)) {
+        return 0;
+    }
+    $n = plan_activate($fresh, $user, $loc);
+    if ($n > 0) {
+        audit('plan-activat', $fresh['title'] . ' · ' . $n . ' lucrări în fișă', null, $pid);
+    }
+    return $n;
+};
+
 if (is_post() && $manage) {
     csrf_check();
     $op = post('op');
@@ -90,10 +111,7 @@ if (is_post() && $manage) {
             if (!can('procedures', $user) || !in_array($plan['status'], ['ciorna', 'prezentat', 'acceptat', 'in-curs'], true)) {
                 throw new DomainException('Planul nu se mai poate activa.');
             }
-            $allowedLocs = allowed_location_ids($user);
-            $loc = admin_int(post('location_id'));
-            $loc = $loc !== null && isset($names[$loc]) && in_array($loc, $allowedLocs, true) ? $loc
-                : ($plan['location_id'] !== null && in_array((int) $plan['location_id'], $allowedLocs, true) ? (int) $plan['location_id'] : (current_clinic_id($user) ?? ($allowedLocs[0] ?? null)));
+            $loc = $fileClinic();
             if ($loc === null) {
                 throw new DomainException('Alegeți clinica.');
             }
@@ -106,7 +124,7 @@ if (is_post() && $manage) {
             if (!in_array($to, PLAN_TRANSITIONS[$plan['status']], true)) {
                 throw new DomainException('Planul nu poate trece din „' . PLAN_STATUS[$plan['status']] . '” în „' . (PLAN_STATUS[$to] ?? $to) . '”.');
             }
-            db_tx(static function () use ($plan, $to, $pid): void {
+            $moved = db_tx(static function () use ($plan, $to, $pid, $toFile): int {
                 $row = ['status' => $to, 'updated_at' => now_sql()];
                 if ($to === 'prezentat') {
                     $row['presented_at'] = now_sql();
@@ -126,8 +144,10 @@ if (is_post() && $manage) {
                     procedures_allocate($pid);
                 }
                 audit('plan-' . $to, $plan['title'], null, $pid);
+                // Accepted or begun: the works go into the patient's file, by themselves.
+                return in_array($to, ['acceptat', 'in-curs'], true) ? $toFile((int) $plan['id']) : 0;
             });
-            flash('Planul este acum „' . PLAN_STATUS[$to] . '”.');
+            flash('Planul este acum „' . PLAN_STATUS[$to] . '”.' . ($moved > 0 ? ' ' . count_ro($moved, 'O lucrare a fost trecută', 'lucrări au fost trecute') . ' în fișa pacientului („Proceduri și plăți”), ca neefectuate.' : ''));
             redirect("{$base}/{$planId}");
         } elseif ($plan !== null && $op === 'linie') {
             if (!plan_open($plan['status'])) {
@@ -195,6 +215,8 @@ if (is_post() && $manage) {
                     }
                 }
                 db_update('treatment_plans', ['updated_at' => now_sql()], 'id = :id', ['id' => $plan['id']]);
+                // A plan already accepted: the new works go into the patient's file at once.
+                db_tx(static fn () => $toFile((int) $plan['id']));
                 audit($editItem ? 'plan-linie' : 'plan-linie-noua', $row['description'] . ($teeth !== [] ? ' (dinte ' . implode(', ', $teeth) . ')' : '') . ($itemDoctor ? ' · ' . $docs[$itemDoctor] : ''), null, $pid);
                 flash($editItem ? 'Lucrarea a fost salvată.' : (count($teeth) > 1 ? 'Au fost adăugate ' . count($teeth) . ' lucrări, câte una pe dinte.' : 'Lucrarea a fost adăugată.'));
                 redirect("{$base}/{$planId}#lucrari");
@@ -223,7 +245,7 @@ if (is_post() && $manage) {
                 if ($to === 'anulat' && $linked !== null && ((int) $linked['done'] === 1 || (int) $linked['paid'] > 0)) {
                     throw new DomainException('Lucrarea e deja efectuată sau plătită în „Proceduri și plăți”; acolo se schimbă.');
                 }
-                db_tx(static function () use ($item, $to, $plan, $userDoctor, $pid, $linked): void {
+                db_tx(static function () use ($item, $to, $plan, $userDoctor, $pid, $linked, $toFile): void {
                     // The same work in the patient's file follows: done today, or taken out when cancelled.
                     if ($linked !== null && $to === 'efectuat' && (int) $linked['done'] !== 1) {
                         db_update('procedures', ['done' => 1, 'performed_on' => date('Y-m-d'), 'updated_at' => now_sql()], 'id = :id', ['id' => (int) $linked['id']]);
@@ -241,6 +263,9 @@ if (is_post() && $manage) {
                     if ($linked !== null) {
                         plan_refresh_status((int) $plan['id']);
                         procedures_allocate($pid);
+                    } elseif ($to !== 'anulat') {
+                        // Not in the file yet (a plan accepted before): it goes there now, done or not.
+                        $toFile((int) $plan['id']);
                     }
                     audit('plan-linie-' . $to, $item['description'] . ($item['tooth'] ? " (dinte {$item['tooth']})" : ''), null, $pid);
                 });
@@ -392,7 +417,7 @@ if ($manage && can('procedures', $user) && in_array($plan['status'], ['ciorna', 
     $activateBox = '<form method="post" class="mb-6 flex flex-col gap-3 rounded-panou border-2 border-actiune bg-menta-pal p-4 md:flex-row md:items-end md:justify-between">' . csrf_field() . '<input type="hidden" name="op" value="activeaza">'
         . '<div class="min-w-0"><p class="text-h3 font-semibold">' . ($first ? 'Activați planul' : 'Lucrări noi în plan') . '</p>'
         . '<p class="mt-1 text-corp">' . ($first
-            ? 'Lucrările planului (' . e(count_ro(count($notMoved), 'o lucrare', 'lucrări')) . ') trec în fișa pacientului, la „Proceduri și plăți”, ca <strong>neefectuate</strong>. Pe măsură ce le faceți, le marcați efectuate; abia atunci intră la plată. Un avans lăsat de pacient se trece singur pe ele.'
+            ? 'Pacientul e de acord: lucrările planului (' . e(count_ro(count($notMoved), 'o lucrare', 'lucrări')) . ') trec în fișa pacientului, la „Proceduri și plăți”, ca <strong>neefectuate</strong>. Pe măsură ce le faceți, le marcați efectuate; abia atunci intră la plată. Un avans lăsat de pacient se trece singur pe ele. (Și „Pacientul a acceptat” le trece în fișă; lucrările adăugate după aceea ajung și ele singure.)'
             : e(count_ro(count($notMoved), 'O lucrare adăugată în plan nu e', 'lucrări adăugate în plan nu sunt')) . ' încă în fișa pacientului.') . '</p></div>'
         . '<div class="flex flex-wrap items-end gap-3">' . (count($locs) > 1 ? select_field('location_id', 'Clinica', $locs, ['value' => $locDefault, 'class' => 'w-44']) : '')
         . '<button type="submit" class="' . e(btn('primary')) . '">' . icon('check', 18) . ($first ? 'Activați planul' : 'Treceți-le în fișă') . '</button></div></form>';

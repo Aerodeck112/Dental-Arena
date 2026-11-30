@@ -515,10 +515,10 @@ ${tabel(["Starea planului", "Ce înseamnă"], [
 <p>Fiecare lucrare are starea ei: ${b("Propus")} → ${b("Acceptat")} → ${b("Programat")} → ${b("Efectuat")} (sau ${b("Anulat")}).</p>
 ${rol === "receptie" ? "" : `<h3>Activați planul: lucrările în fișă</h3>
 ${pasi([
-  `Când pacientul e de acord, în plan apăsați ${b("Activați planul")}: toate lucrările trec în ${b("Proceduri și plăți")} ca ${b("neefectuate")}, cu medicul, dintele, prețul și reducerea (reducerea pe tot planul se împarte pe lucrări). Planul devine Acceptat.`,
+  `Când pacientul e de acord, în plan apăsați ${b("Activați planul")}: toate lucrările trec în ${b("Proceduri și plăți")} ca ${b("neefectuate")}, cu medicul, dintele, prețul și reducerea (reducerea pe tot planul se împarte pe lucrări). Planul devine Acceptat. La fel se întâmplă și cu ${b("Pacientul a acceptat")}: lucrările unui plan acceptat ajung mereu în fișă, inclusiv cele adăugate mai târziu.`,
   `Pe măsură ce lucrați: ${b("Efectuat")} în plan sau ${b("Marcați efectuată")} în Proceduri și plăți; celălalt loc se actualizează singur, cu data de azi. Abia o lucrare efectuată intră la plată (și la Încasări medici). Când toate sunt efectuate, planul devine Finalizat.`,
   `Avans: dacă pacientul lasă bani înainte, recepția îi încasează normal; suma rămâne ${b("Avans")} și se trece singură pe lucrări, pe măsură ce se efectuează (la observații se poate nota „Avans plan de tratament”).`,
-  `O lucrare adăugată în plan după activare: ${b("Treceți-le în fișă")}. O lucrare anulată în plan iese din fișă (dacă nu era efectuată sau plătită); la fel la anularea planului.`,
+  `O lucrare adăugată în planul acceptat trece singură în fișă. O lucrare anulată în plan iese din fișă (dacă nu era efectuată sau plătită); la fel la anularea planului.`,
 ])}`}
 <p>${b("Tipăriți")} scoate planul cu devizul pe A4, de dat pacientului sau de semnat.</p>
 ${img("plan-tipar", "Planul tipărit (devizul).", { mic: true })}`,

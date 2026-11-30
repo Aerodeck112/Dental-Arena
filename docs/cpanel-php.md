@@ -965,7 +965,9 @@ din copia bazei de date nu mai pot fi citite.
 - Migrarea `036_plan_procedures.sql`: `procedures.plan_item_id`, `treatment_plans.activated_at`.
 - „Activați planul” (`plan_activate()` în `src/admin/procedures.php`): fiecare lucrare neanulată și
   netrecută devine procedură neefectuată (source `plan`), reducerea planului împărțită proporțional;
-  planul Ciornă / Prezentat devine Acceptat. Lucrările adăugate după aceea se trec cu același buton.
+  planul Ciornă / Prezentat devine Acceptat. Automat: „Pacientul a acceptat” / „Începem
+  tratamentul”, o lucrare adăugată într-un plan acceptat și „Efectuat” pe o lucrare netrecută (planuri
+  acceptate înainte de actualizare) trec în fișă tot ce lipsește.
 - Legătura merge în ambele sensuri: efectuat / neefectuat în fișă → linia planului
   (`plan_item_follow_procedure()`), Efectuat în plan → procedura (data de azi); anulat în plan sau
   planul anulat → procedura nefăcută și neplătită se șterge. `plan_refresh_status()`: În curs,
