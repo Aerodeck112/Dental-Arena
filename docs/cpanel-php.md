@@ -946,8 +946,10 @@ din copia bazei de date nu mai pot fi citite.
   suma sau pe tranșe). Totul se schimbă din pagină; implicit registrul comun.
 - Trei categorii de procente (migrarea `034_doctor_pay_groups.sql`, `procedures.pay_group`):
   Stomatologie, CAS, Specialist. Tipul lucrării = `pay_group` dacă e pus, altfel al categoriei
-  serviciului (`plata_medici.groups`, implicit CAS după nume, Implantologie / Chirurgie
-  dento-alveolară / Ortodonție → Specialist, restul Stomatologie). Procentul = al lucrării
-  (`doctor_rate`), altfel al medicului pentru tip (`plata_medici.doctors[id][grup]`), altfel cel
-  general (`plata_medici.defaults`: CAS 40, Specialist gol = prag), altfel pragul. Pragul se
-  socotește pe Stomatologie + Specialist, fără CAS.
+  serviciului (`plata_medici.groups`, implicit CAS după nume, Chirurgie dento-alveolară /
+  Ortodonție → Specialist, restul Stomatologie). Procentul = al lucrării (`doctor_rate`), altfel
+  al serviciului (`plata_medici.category_rates`, implicit Ortodonție 65), altfel al medicului
+  pentru tip (`plata_medici.doctors[id][grup]`), altfel cel general (`plata_medici.defaults`:
+  CAS 40, Specialist gol = prag), altfel pragul. Pragul se socotește pe baza (după laborator) de
+  la Stomatologie + Specialist, fără CAS. `plata_medici.rev` 2: regulile salvate înainte, cu
+  Implantologie la Specialist, o readuc la Stomatologie.

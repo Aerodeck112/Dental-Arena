@@ -431,11 +431,12 @@ ${rol === "admin" ? `<h3>Încasări medici</h3>
 <p>${b("Încasări medici")} (în meniu, la Administrare) cere o parolă proprie (la început <strong>010203</strong>; se schimbă din pagină) și se închide singură după o jumătate de oră fără folosire. Pentru luna aleasă arată, la fiecare medic, ce s-a încasat din lucrările lui, cât e laboratorul, baza și cât îi revine.</p>
 ${pasi([
   `Din fiecare sumă încasată pe o lucrare se scade partea ei de laborator (la o plată parțială, partea proporțională). Din rest, medicul primește procentul lucrării.`,
-  `Fiecare lucrare are un tip: ${b("Stomatologie")}, ${b("CAS")} sau ${b("Specialist")}. Tipul vine din serviciu (implicit: serviciile CAS sunt CAS; Implantologie, Chirurgie dento-alveolară și Ortodonție sunt Specialist; restul Stomatologie) și se poate schimba la fiecare lucrare.`,
+  `Fiecare lucrare are un tip: ${b("Stomatologie")}, ${b("CAS")} sau ${b("Specialist")}. Tipul vine din serviciu (implicit: serviciile CAS sunt CAS; Chirurgie dento-alveolară și Ortodonție sunt Specialist; restul, inclusiv Implantologie, Stomatologie) și se poate schimba la fiecare lucrare.`,
   `Fiecare medic are trei procente, câte unul pentru fiecare tip, în ${b("Procentele medicului")} (deschideți medicul). Un câmp gol înseamnă regula generală: Stomatologie după pragul lunii, CAS 40%, Specialist după prag (sau procentul general pus în reguli).`,
-  `Pragul lunii se socotește pe ce a încasat medicul la Stomatologie și Specialist (fără CAS): de la 0 la 30.000 lei 30%, peste 30.000 lei 45%.`,
+  `Un serviciu poate avea procentul lui propriu, pentru toți medicii, înaintea procentelor lor: implicit ${b("Ortodonție")} 65%.`,
+  `Pragul lunii se socotește pe ce a încasat medicul la Stomatologie și Specialist (fără CAS), după scăderea laboratorului: de la 0 la 30.000 lei 30%, peste 30.000 lei 45%.`,
   `La fiecare lucrare puteți schimba ${b("Tipul")}, ${b("Procentul")} (gol = al medicului pentru acel tip; scris = doar pentru acea lucrare) și laboratorul (costul și numele); ${b("Salvați tipurile, procentele și laboratoarele")}.`,
-  `${b("Regulile de calcul și parola")} (jos): pragurile (adăugați sau schimbați rânduri), dacă pragul se aplică pe toată suma lunii sau pe tranșe, procentul general pentru CAS și Specialist, tipul fiecărui serviciu și parola secțiunii.`,
+  `${b("Regulile de calcul și parola")} (jos): pragurile (adăugați sau schimbați rânduri), dacă pragul se aplică pe toată suma lunii sau pe tranșe, procentul general pentru CAS și Specialist, tipul și procentul propriu al fiecărui serviciu și parola secțiunii.`,
 ])}
 ${sfat("Implicit se socotește registrul comun: un medic cu registru separat (care încasează singur) se vede alegând registrul lui. „Tipăriți” scoate pagina pe hârtie sau ca PDF.")}` : ""}
 <h3>Raport încasări</h3>

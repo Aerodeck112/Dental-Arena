@@ -133,7 +133,13 @@ if (is_post()) {
                 $groups[(int) $cat] = (string) $g;
             }
         }
-        $saved = ['tiers' => $tiers ?: [[0, 30], [30000, 45]], 'mode' => post('mod') === 'progresiv' ? 'progresiv' : 'tot', 'groups' => $groups,
+        $categoryRates = [];
+        foreach ((array) ($_POST['procent_serviciu'] ?? []) as $cat => $r) {
+            if ($rateIn((string) $r) !== null) {
+                $categoryRates[(int) $cat] = $rateIn((string) $r);
+            }
+        }
+        $saved = ['tiers' => $tiers ?: [[0, 30], [30000, 45]], 'mode' => post('mod') === 'progresiv' ? 'progresiv' : 'tot', 'groups' => $groups, 'category_rates' => $categoryRates, 'rev' => 2,
             'defaults' => ['cas' => $rateIn(post('general_cas')), 'specialist' => $rateIn(post('general_specialist'))], 'special' => []];
         $newPin = trim(post('pin_nou'));
         if ($newPin !== '') {
@@ -231,7 +237,7 @@ foreach ($data as $d => $doc) {
         $edit = $first
             ? '<td class="px-3 py-2"><div class="flex flex-col gap-1"><input name="lab[' . $pid . ']" value="' . e((int) $l['lab_cost'] > 0 ? lei_input((int) $l['lab_cost']) : '') . '" inputmode="decimal" aria-label="Laboratorul lucrării ' . e($l['name']) . ', lei" placeholder="0" class="' . e(input_classes('h-control-s w-28 max-w-[7rem] flex-none cifre')) . '">'
                 . '<select name="lab_id[' . $pid . ']" aria-label="Laboratorul" class="' . e(input_classes('h-control-s w-36 max-w-[9rem] flex-none text-mic')) . '"><option value="">—</option>' . implode('', array_map(static fn ($id, $n) => '<option value="' . $id . '"' . ((int) $l['lab_id'] === (int) $id ? ' selected' : '') . '>' . e($n) . '</option>', array_keys($labOptions), $labOptions)) . '</select></div></td>'
-                . '<td class="px-3 py-2"><input name="rate[' . $pid . ']" value="' . e($num($l['doctor_rate'] !== null ? (float) $l['doctor_rate'] : null)) . '" inputmode="decimal" aria-label="Procentul medicului la ' . e($l['name']) . '" placeholder="' . e($num($doc['rates'][$l['group']]['rate'])) . '" class="' . e(input_classes('h-control-s w-20 max-w-[5rem] flex-none cifre')) . '"></td>'
+                . '<td class="px-3 py-2"><input name="rate[' . $pid . ']" value="' . e($num($l['doctor_rate'] !== null ? (float) $l['doctor_rate'] : null)) . '" inputmode="decimal" aria-label="Procentul medicului la ' . e($l['name']) . '" placeholder="' . e($num($l['rate_auto'])) . '" class="' . e(input_classes('h-control-s w-20 max-w-[5rem] flex-none cifre')) . '"></td>'
             : '<td class="px-3 py-2 text-mic text-discret" colspan="2">ca mai sus</td>';
         $lines .= '<tr class="border-t border-linie align-top">'
             . '<td class="px-3 py-2"><a class="text-link underline-offset-4 hover:underline" href="/admin/pacienti/' . (int) $l['patient_id'] . '/proceduri">' . e(trim($l['last_name'] . ' ' . $l['first_name'])) . '</a><span class="cifre block text-mic text-discret">încasat ' . e(date('d.m.Y', strtotime((string) $l['paid_on']))) . '</span></td>'
@@ -248,7 +254,7 @@ foreach ($data as $d => $doc) {
         . '<span class="text-corp">Încasat ' . $money($paid) . ' · laborator ' . $money($doc['lab']) . ' · <strong>de plată ' . $money($doc['share']) . '</strong></span></summary>'
         . $ratesForm
         . ($lines !== '' ? '<form method="post" class="border-t border-linie p-4">' . csrf_field() . '<input type="hidden" name="op" value="linii"><input type="hidden" name="medic" value="' . $d . '">'
-            . '<p class="mb-3 text-mic text-discret">Pragul lunii: încasat ' . $money($doc['gross']) . ' (Stomatologie și Specialist, fără CAS) → ' . e($pct($doc['tier_rate'])) . '. Tipul lucrării vine din serviciul ei; se poate schimba aici. Procentul gol = al medicului pentru acel tip; scris = doar pentru acea lucrare. Laboratorul e costul întreg al lucrării; în calcul intră partea plătită în lună.</p>'
+            . '<p class="mb-3 text-mic text-discret">Pragul lunii: ' . $money($doc['gross']) . ' (încasat la Stomatologie și Specialist, fără CAS, după scăderea laboratorului) → ' . e($pct($doc['tier_rate'])) . '. Tipul lucrării vine din serviciul ei; se poate schimba aici. Procentul gol = al medicului pentru acel tip; scris = doar pentru acea lucrare. Laboratorul e costul întreg al lucrării; în calcul intră partea plătită în lună.</p>'
             . '<div class="relative overflow-x-auto"><table class="w-full min-w-[48rem] border-collapse text-corp"><thead><tr><th scope="col" class="' . $th . '">Pacientul</th><th scope="col" class="' . $th . '">Lucrarea</th><th scope="col" class="' . $th . ' text-right">Încasat</th><th scope="col" class="' . $th . '">Laboratorul lucrării</th><th scope="col" class="' . $th . '">Procent</th><th scope="col" class="' . $th . ' text-right">Baza</th><th scope="col" class="' . $th . ' text-right">Medicului</th></tr></thead><tbody>' . $lines . '</tbody>'
             . '<tfoot><tr class="border-t-2 border-cerneala font-semibold"><td colspan="2" class="px-3 py-2">Total</td><td class="cifre px-3 py-2 text-right">' . $money($paid) . '<span class="block text-mic font-normal text-discret">− laborator ' . $money($doc['lab']) . '</span></td><td colspan="2"></td><td class="cifre px-3 py-2 text-right">' . $money($doc['base']) . '</td><td class="cifre px-3 py-2 text-right">' . $money($doc['share']) . '</td></tr></tfoot></table></div>'
             . '<p class="mt-3 print:hidden"><button type="submit" class="' . e(btn('primary')) . '">Salvați tipurile, procentele și laboratoarele</button></p></form>'
@@ -259,27 +265,29 @@ foreach ($data as $d => $doc) {
 // ── The rules ──
 $tierRows = '';
 foreach (array_merge($rules['tiers'], [['', ''], ['', '']]) as $i => [$from, $r]) {
-    $tierRows .= '<div class="flex flex-wrap items-center gap-2"><span class="text-corp">De la</span><input name="prag_de[' . $i . ']" value="' . e($from === '' ? '' : number_format((int) $from, 0, ',', '.')) . '" inputmode="numeric" aria-label="Pragul ' . ($i + 1) . ', de la (lei)" class="' . e(input_classes('h-control-s w-32 max-w-[8rem] flex-none cifre')) . '"><span class="text-corp">lei încasați în lună →</span>'
+    $tierRows .= '<div class="flex flex-wrap items-center gap-2"><span class="text-corp">De la</span><input name="prag_de[' . $i . ']" value="' . e($from === '' ? '' : number_format((int) $from, 0, ',', '.')) . '" inputmode="numeric" aria-label="Pragul ' . ($i + 1) . ', de la (lei)" class="' . e(input_classes('h-control-s w-32 max-w-[8rem] flex-none cifre')) . '"><span class="text-corp">lei în lună (după laborator) →</span>'
         . '<input name="prag_procent[' . $i . ']" value="' . e($r === '' ? '' : $num((float) $r)) . '" inputmode="decimal" aria-label="Pragul ' . ($i + 1) . ', procent" class="' . e(input_classes('h-control-s w-20 max-w-[5rem] flex-none cifre')) . '"><span class="text-corp">%</span></div>';
 }
 $serviceRows = '';
 foreach (db_all('SELECT id, name FROM categories ORDER BY sort_order, name') as $c) {
     $g = $rules['groups'][(int) $c['id']] ?? 'stomatologie';
-    $serviceRows .= '<div class="flex flex-wrap items-center justify-between gap-2 border-t border-linie py-1.5 first:border-t-0"><span class="text-corp">' . e($c['name']) . '</span>'
+    $own = $rules['category_rates'][(int) $c['id']] ?? null;
+    $serviceRows .= '<div class="flex flex-wrap items-center justify-between gap-2 border-t border-linie py-1.5 first:border-t-0"><span class="min-w-0 flex-1 text-corp">' . e($c['name']) . '</span>'
+        . '<span class="flex items-center gap-2"><input name="procent_serviciu[' . (int) $c['id'] . ']" value="' . e($num($own)) . '" inputmode="decimal" placeholder="—" aria-label="Procentul propriu pentru ' . e($c['name']) . '" class="' . e(input_classes('h-control-s w-20 max-w-[5rem] flex-none cifre')) . '"><span class="text-corp">%</span></span>'
         . '<select name="grup_serviciu[' . (int) $c['id'] . ']" aria-label="Tipul pentru ' . e($c['name']) . '" class="' . e(input_classes('h-control-s w-44 max-w-[11rem] flex-none')) . '">'
         . implode('', array_map(static fn ($k, $n) => '<option value="' . $k . '"' . ($k === $g ? ' selected' : '') . '>' . e($n) . '</option>', array_keys($groupNames), $groupNames)) . '</select></div>';
 }
 $rulesBox = '<details id="reguli" class="rounded-panou border border-linie bg-suprafata p-4 print:hidden"' . (post('op') === 'reguli' ? ' open' : '') . '><summary class="cursor-pointer text-h3 font-semibold">Regulile de calcul și parola</summary>'
     . '<form method="post" class="mt-4 flex flex-col gap-6">' . csrf_field() . '<input type="hidden" name="op" value="reguli">'
     . ($error !== null && post('op') === 'reguli' ? '<p role="alert" class="rounded-panou bg-carmin-pal p-3 font-medium text-carmin">' . e($error) . '</p>' : '')
-    . '<fieldset class="flex flex-col gap-2"><legend class="mb-1 text-control font-medium">Pragurile lunii, pentru Stomatologie (și Specialist, dacă nu are procent general), după cât a încasat medicul în lună fără CAS</legend>' . $tierRows
+    . '<fieldset class="flex flex-col gap-2"><legend class="mb-1 text-control font-medium">Pragurile lunii, pentru Stomatologie (și Specialist, dacă nu are procent general), după cât a încasat medicul în lună fără CAS, după scăderea laboratorului</legend>' . $tierRows
     . '<p class="text-mic text-discret">Un rând gol nu se ia în seamă. Primul prag pornește de la 0.</p></fieldset>'
     . radio_group('mod', 'Cum se aplică pragul', ['tot' => ['label' => 'Pe toată suma lunii', 'description' => 'De exemplu 35.000 lei încasați: 45% din tot.'], 'progresiv' => ['label' => 'Pe tranșe', 'description' => 'De exemplu 35.000 lei: 30% din primii 30.000 și 45% din ultimii 5.000.']], ['value' => $rules['mode']])
     . '<div class="grid gap-4 sm:grid-cols-2">'
     . text_field('general_cas', 'CAS: procentul general (%)', ['value' => $num($rules['defaults']['cas']), 'inputmode' => 'decimal', 'hint' => 'Pentru medicii fără procent CAS propriu. Gol = pragul lunii.'])
     . text_field('general_specialist', 'Specialist: procentul general (%)', ['value' => $num($rules['defaults']['specialist']), 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Pentru medicii fără procent de specialist propriu. Gol = pragul lunii.'])
     . '</div>'
-    . '<fieldset><legend class="mb-1 text-control font-medium">Tipul fiecărui serviciu</legend><div class="rounded-panou border border-linie px-3">' . $serviceRows . '</div>'
+    . '<fieldset><legend class="mb-1 text-control font-medium">Tipul fiecărui serviciu și procentul lui propriu</legend><p class="mb-2 text-mic text-discret">Procentul propriu (de exemplu Ortodonție 65%) se aplică tuturor medicilor, înaintea procentelor lor; gol = după tipul serviciului.</p><div class="rounded-panou border border-linie px-3">' . $serviceRows . '</div>'
     . '<p class="mt-1 text-mic text-discret">Lucrările fără serviciu (de exemplu din lista Luduș) sunt Stomatologie; tipul se poate schimba pe fiecare lucrare.</p></fieldset>'
     . text_field('pin_nou', 'Parola nouă a secțiunii', ['type' => 'password', 'optional' => true, 'autocomplete' => 'new-password', 'hint' => 'Gol = rămâne cea de acum.', 'class' => 'max-w-xs'])
     . '<div><button type="submit" class="' . e(btn('primary')) . '">Salvați regulile</button></div></form></details>';
