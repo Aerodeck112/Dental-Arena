@@ -909,3 +909,6 @@ din copia bazei de date nu mai pot fi citite.
   consultație, Set consultație simplu, Instrument chirurgie … Bont scanare, 27), în Setări sterilizare;
   la Ciclu nou apar ca butoane: un clic pune conținutul în primul rând liber, încă un clic adaugă
   un plic. 10 rânduri de plicuri.
+- Sterilizare → fila „Conținutul plicurilor” (/admin/sterilizare/continuturi): adăugați, redenumiți,
+  mutați, ștergeți conținuturile (aceeași setare ca în Setări sterilizare); o dublură e refuzată,
+  plicurile făcute își păstrează textul.

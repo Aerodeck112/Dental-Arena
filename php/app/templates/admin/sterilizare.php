@@ -111,7 +111,7 @@ $form = admin_section_open('Ciclu nou', 'ciclu-nou', 'După fiecare ciclu al aut
     . '<datalist id="continuturi">' . implode('', array_map(static fn ($c) => '<option value="' . e($c) . '">', $contents)) . '</datalist>'
     . $rows . field_error('field-plic-error', $errors['plic'] ?? null)
     // The usual contents as buttons: a click puts it in the first empty row, again adds one more pouch.
-    . ($contents !== [] ? '<p class="mt-2 text-mic text-discret">Alegeți repede (un clic = un plic):</p><div class="flex flex-wrap gap-1.5" data-plic-continuturi>'
+    . ($contents !== [] ? '<p class="mt-2 text-mic text-discret">Alegeți repede (un clic = un plic) · <a class="text-link underline" href="/admin/sterilizare/continuturi">schimbați lista</a>:</p><div class="flex flex-wrap gap-1.5" data-plic-continuturi>'
         . implode('', array_map(static fn ($c) => '<button type="button" data-continut="' . e($c) . '" class="rounded-chip border border-linie-control bg-suprafata px-2.5 py-1 text-mic hover:bg-menta-pal">' . e($c) . '</button>', $contents)) . '</div>' : '')
     . '</fieldset>'
     . '<div class="flex min-w-0 flex-col gap-1.5">' . field_label('field-raport', 'Raportul autoclavului (fișierul .txt)', true)
@@ -156,5 +156,8 @@ $settingsBox = is_admin($user) ? '<details id="setari-steril" class="mt-8 rounde
     . '<div class="md:col-span-2"><button type="submit" class="' . e(btn('secondary')) . '">Salvați</button></div></form></details>' : '';
 
 $body = admin_header('Sterilizare', 'Ciclurile autoclavului și etichetele plicurilor (62 mm). Plicul deschis la un pacient se trece în fișa lui, la Sterilizare, cu codul de pe etichetă.')
+    . '<nav aria-label="Sterilizare" class="mb-6 flex border-b border-linie">'
+    . '<a href="/admin/sterilizare" aria-current="page" class="inline-flex min-h-control items-center border-b-2 border-actiune px-3 text-control font-semibold text-cerneala">Ciclurile</a>'
+    . '<a href="/admin/sterilizare/continuturi" class="inline-flex min-h-control items-center border-b-2 border-transparent px-3 text-control text-discret hover:text-cerneala">Conținutul plicurilor</a></nav>'
     . '<div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"><div>' . $form . '</div><div class="min-w-0"><h2 class="mb-3 text-h3 font-semibold">Ciclurile</h2>' . $table . $settingsBox . '</div></div>';
 admin_page('Sterilizare', $body, $user);
