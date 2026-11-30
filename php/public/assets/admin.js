@@ -205,6 +205,17 @@
       row.n.value = String((parseInt(row.n.value, 10) || 0) + 1);
     });
   });
+  // A field shown only for one choice of a select: data-arata-cand="#select-id=value" (the new laboratory).
+  Array.prototype.forEach.call(document.querySelectorAll("[data-arata-cand]"), function (field) {
+    var rule = field.getAttribute("data-arata-cand").split("=");
+    var select = document.querySelector(rule[0]);
+    if (!select) return;
+    var sync = function () {
+      field.hidden = select.value !== rule[1];
+      if (!field.hidden) field.focus();
+    };
+    select.addEventListener("change", sync);
+  });
   // Print pages: the „Tipăriți” button.
   Array.prototype.forEach.call(document.querySelectorAll("[data-tipareste]"), function (b) {
     b.addEventListener("click", function () {

@@ -931,3 +931,16 @@ din copia bazei de date nu mai pot fi citite.
   „Închideți toate sesiunile” și resetarea uită și calculatoarele ținute minte.
 - Contul care trebuie s-o aibă și n-o are e dus la configurare la prima intrare (nu poate deschide
   altă pagină până atunci).
+
+## Laboratoarele și Încasări medici (decembrie 2026)
+
+- Migrarea `033_labs_doctor_pay.sql`: tabelul `labs` (Polident, Valinor, Creative Arts Cluj, Restore,
+  Optimus Rogi, Dental Arena Lab); la procedură `lab_id` (lista + „Laborator nou…”, care se adaugă
+  în listă) și `doctor_rate` (procentul medicului pe acea lucrare).
+- /admin/incasari-medici (administratori, `src/admin/payouts.php`): parolă proprie (implicit 010203,
+  setarea `plata_medici.pin_hash`, deschisă 30 de minute în sesiune, 5 greșeli → 10 minute).
+  Pentru luna aleasă: fiecare plată pe lucrarea unui medic (după ziua plății și clinica plății),
+  minus laboratorul în proporție cu cât s-a plătit = baza; medicul ia procentul lucrării, altfel al
+  serviciului cu procent propriu (CAS, implicit 40%, recunoscut după nume), altfel al pragului lunii
+  după încasatul medicului fără lucrările speciale (implicit 0 → 30%, 30.000 lei → 45%; pe toată
+  suma sau pe tranșe). Totul se schimbă din pagină; implicit registrul comun.

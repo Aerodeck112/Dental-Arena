@@ -427,6 +427,15 @@ export const rapoarte = (rol) => ({
   titlu: "Rapoarte",
   html: `
 <p>${b("Rapoarte")} arată cifrele unei perioade (implicit luna curentă; scurtături: ${b("Luna aceasta")}, ${b("Luna trecută")}, ${b("Anul acesta")}), pe clinică.</p>
+${rol === "admin" ? `<h3>Încasări medici</h3>
+<p>${b("Încasări medici")} (în meniu, la Administrare) cere o parolă proprie (la început <strong>010203</strong>; se schimbă din pagină) și se închide singură după o jumătate de oră fără folosire. Pentru luna aleasă arată, la fiecare medic, ce s-a încasat din lucrările lui, cât e laboratorul, baza și cât îi revine.</p>
+${pasi([
+  `Din fiecare sumă încasată pe o lucrare se scade partea ei de laborator (la o plată parțială, partea proporțională). Din rest, medicul primește procentul lucrării.`,
+  `Procentul: cel scris pe lucrare, dacă e; altfel al serviciului cu procent propriu (CAS: 40%); altfel al pragului lunii, după cât a încasat medicul în lună: de la 0 la 30.000 lei 30%, peste 30.000 lei 45%.`,
+  `Deschideți un medic: la fiecare lucrare puteți schimba ${b("Procentul")} (gol = după reguli) și laboratorul (costul și numele); ${b("Salvați procentele și laboratoarele")}.`,
+  `${b("Regulile de calcul și parola")} (jos): pragurile (adăugați sau schimbați rânduri), dacă pragul se aplică pe toată suma lunii sau pe tranșe, serviciile cu procent propriu și parola secțiunii.`,
+])}
+${sfat("Implicit se socotește registrul comun: un medic cu registru separat (care încasează singur) se vede alegând registrul lui. „Tipăriți” scoate pagina pe hârtie sau ca PDF.")}` : ""}
 <h3>Raport încasări</h3>
 <p>Sus pe pagina Rapoarte, ${b("Raport încasări")} (și din ${b("Casa")}): încasările unei zile, ale unei luni sau dintre două date, câte un rând pentru fiecare procedură plătită, cu data, ora, numele și prenumele pacientului, procedura, medicul, cine a încasat, modul de plată (numerar, card, transfer) și suma, apoi totalul, totalurile pe modul de plată și pe medic.${rol === "medic" ? " Ca medic vedeți plățile pentru procedurile dumneavoastră și pe cele încasate de dumneavoastră." : ""}</p>
 ${pasi([
@@ -513,7 +522,8 @@ ${pasi([
   `În fișa pacientului, fila ${b("Proceduri și plăți")} → ${b("Adaugă procedură")}. Mai repede: din programarea pacientului care a sosit (sau din meniul ei din calendar), ${b("Proceduri efectuate")}: ziua, medicul și clinica sunt deja completate.`,
   `Alegeți procedura din lista de prețuri: prețul se completează singur, cu prețul aprobat la clinica aleasă (îl puteți schimba). Dacă nu e în listă, scrieți-o la „Sau scrieți procedura”.`,
   `Dinții: dați clic pe ei în ${b("odontograma")} din formular (încă un clic îl scoate) sau scrieți-i (16, sau 13, 14, 15). Se face câte un rând pentru fiecare dinte, fiecare cu prețul de sus. Pe odontogramă se văd și cariile, obturațiile etc. notate la pacient.`,
-  `Opțional: reducerea (%), costul de laborator, observații. Debifați „Procedura e efectuată” pentru una începută, care încă nu se plătește.`,
+  `La lucrările cu laborator (protetică, implantologie): ${b("Laborator (lei)")} și ${b("Laboratorul")} din listă (Polident, Valinor, Creative Arts Cluj, Restore, Optimus Rogi, Dental Arena Lab); unul care lipsește se adaugă cu ${b("+ Laborator nou…")} și rămâne în listă.`,
+  `Opțional: reducerea (%), observații. Debifați „Procedura e efectuată” pentru una începută, care încă nu se plătește.`,
   `${b("Adăugați procedura")}. Pentru a doua procedură a aceluiași pacient, formularul pornește cu același medic, aceeași zi și clinică (și aceeași programare); schimbați doar procedura.`,
 ])}
 ${sfat(`Fiecare procedură nouă are medicul ei: dacă câmpul ${b("Medicul")} e gol, panoul pune medicul programării sau al contului dumneavoastră; dacă nu are de unde, vă cere să-l alegeți.`)}

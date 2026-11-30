@@ -25,6 +25,7 @@ const ADMIN_NAV = [
     ['/admin/incasari', 'Încasări', 'wallet', 'billing'],
     ['/admin/mesaje', 'Mesaje', 'message-square', null],
     ['/admin/rapoarte', 'Rapoarte', 'chart', null],
+    ['/admin/incasari-medici', 'Încasări medici', 'percent', 'admin'],
     ['/admin/marketing', 'Marketing', 'megaphone', 'admin'],
     ['/admin/social', 'Social media', 'sparkles', 'admin'],
     ['/admin/servicii', 'Servicii și prețuri', 'tag', 'admin'],

@@ -20,7 +20,7 @@ $v = [
     'performed_on' => preg_match('/^\d{4}-\d{2}-\d{2}$/', query('data')) ? query('data') : $today,
     'doctor_id' => (string) (admin_int(query('medic')) ?? ($user['doctor_id'] ?? null) ?? ($p['primary_doctor_id'] ?? '')),
     'location_id' => (string) (admin_int(query('clinica')) ?? current_clinic_id($user) ?? ($p['preferred_location_id'] ?? ($allowed[0] ?? ''))),
-    'service_id' => '', 'name' => '', 'tooth' => '', 'price' => '', 'discount' => '', 'lab' => '', 'done' => '1', 'notes' => '',
+    'service_id' => '', 'name' => '', 'tooth' => '', 'price' => '', 'discount' => '', 'lab' => '', 'lab_id' => '', 'lab_new' => '', 'done' => '1', 'notes' => '',
     'appointment_id' => (string) (admin_int(query('programare')) ?? ''),
 ];
 // An account that starts from zero („Luduș 2”) sees and changes only what is since its day; an
@@ -109,7 +109,7 @@ if (is_post() && $writable) {
                 'location_id' => $loc, 'doctor_id' => $doc, 'service_id' => $service && $service['id'] !== null ? (int) $service['id'] : null,
                 'performed_on' => $v['performed_on'], 'name' => mb_substr($name, 0, 255),
                 'price' => (int) $price, 'discount' => (int) round((int) $price * ((float) ($pct ?: 0)) / 100),
-                'lab_cost' => (int) $lab, 'done' => (int) $v['done'], 'notes' => mb_substr(trim($v['notes']), 0, 500) ?: null,
+                'lab_cost' => (int) $lab, 'lab_id' => lab_resolve($v['lab_id'], $v['lab_new']), 'done' => (int) $v['done'], 'notes' => mb_substr(trim($v['notes']), 0, 500) ?: null,
                 'updated_at' => now_sql(),
             ];
             $ledger = proc_new_ledger($user, post('ledger') ?: 'medic', $doc);
@@ -327,7 +327,8 @@ $ledgerOptions = ['comun' => 'Registrul comun'] + array_combine(array_map('strva
 $ledgerPick = is_admin($user) && $ledgers !== []
     ? select_field('ledger', 'Registrul', ['medic' => 'Al medicului ales (dacă are registru separat), altfel comun'] + $ledgerOptions, ['value' => post('ledger') ?: 'medic', 'class' => 'sm:col-span-2'])
     : '';
-$procForm = static function (array $v, string $op, ?int $id) use ($opts, $docOptions, $locOptions, $err, $toothChart, $ledgerPick, $clinicLists): string {
+$labOptions = labs_list();
+$procForm = static function (array $v, string $op, ?int $id) use ($labOptions, $opts, $docOptions, $locOptions, $err, $toothChart, $ledgerPick, $clinicLists): string {
     $sid = $id !== null ? "-{$id}" : '';
     return '<form method="post" novalidate class="flex flex-col gap-5">' . csrf_field()
         . '<input type="hidden" name="op" value="' . $op . '">' . ($id !== null ? '<input type="hidden" name="id" value="' . $id . '">' : '')
@@ -345,6 +346,9 @@ $procForm = static function (array $v, string $op, ?int $id) use ($opts, $docOpt
         . select_field('doctor_id', 'Medicul', $docOptions, ['id' => "field-doctor_id{$sid}", 'value' => $v['doctor_id'], 'error' => $id === null ? $err('doctor_id') : null])
         . select_field('location_id', 'Clinica', $locOptions, ['id' => "field-location_id{$sid}", 'value' => $v['location_id'], 'error' => $id === null ? $err('location_id') : null])
         . text_field('lab', 'Laborator (lei)', ['id' => "field-lab{$sid}", 'value' => $v['lab'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Costul lucrării de laborator, dacă e.'])
+        // The laboratory (protetică, implantologie): from the list, or a new one, added to the list.
+        . '<div class="flex flex-col gap-1.5">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + $labOptions + ['nou' => '+ Laborator nou…'], ['id' => "field-lab_id{$sid}", 'value' => $v['lab_id'], 'optional' => true])
+        . '<input name="lab_new" value="' . e($v['lab_new']) . '" maxlength="80" placeholder="Numele laboratorului nou" aria-label="Numele laboratorului nou" data-arata-cand="#field-lab_id' . $sid . '=nou"' . ($v['lab_id'] === 'nou' ? '' : ' hidden') . ' class="' . e(input_classes('h-control')) . '"></div>'
         . '<div class="flex items-end pb-2">' . checkbox_field('done', 'Procedura e efectuată', ['id' => "field-done{$sid}", 'checked' => $v['done'] === '1']) . '</div>'
         . ($id === null ? $ledgerPick : '')
         . '</div>'
@@ -364,7 +368,7 @@ foreach ($rows as $r) {
     if ($mayEdit($r)) {
         $ev = ['performed_on' => $r['performed_on'], 'doctor_id' => (string) ($r['doctor_id'] ?? ''), 'location_id' => (string) ($r['location_id'] ?? ''), 'service_id' => (string) ($r['service_id'] ?? ''), 'name' => $r['service_id'] ? '' : $r['name'],
             'tooth' => (string) $r['tooth'], 'price' => lei_input((int) $r['price']), 'discount' => (int) $r['price'] > 0 && (int) $r['discount'] > 0 ? rtrim(rtrim(number_format((int) $r['discount'] / (int) $r['price'] * 100, 2, ',', ''), '0'), ',') : '',
-            'lab' => (int) $r['lab_cost'] > 0 ? lei_input((int) $r['lab_cost']) : '', 'done' => (string) $r['done'], 'notes' => (string) $r['notes'], 'appointment_id' => (string) ($r['appointment_id'] ?? '')];
+            'lab' => (int) $r['lab_cost'] > 0 ? lei_input((int) $r['lab_cost']) : '', 'lab_id' => (string) ($r['lab_id'] ?? ''), 'lab_new' => '', 'done' => (string) $r['done'], 'notes' => (string) $r['notes'], 'appointment_id' => (string) ($r['appointment_id'] ?? '')];
         $edit = '<details class="mt-2"><summary class="cursor-pointer text-mic text-link underline">Modificați</summary><div class="mt-3 rounded-panou border border-linie p-4">' . $procForm($ev, 'modifica', (int) $r['id'])
             . '<form method="post" class="mt-4 border-t border-linie pt-4" data-confirma="Ștergeți procedura „' . e($r['name']) . '”?">' . csrf_field() . '<input type="hidden" name="op" value="sterge"><input type="hidden" name="id" value="' . (int) $r['id'] . '"><button type="submit" class="' . e(btn('danger', 's')) . '">' . icon('trash-2', 16) . 'Ștergeți procedura</button></form>'
             . '</div></details>';
@@ -393,7 +397,7 @@ foreach ($rows as $r) {
         . '<td class="px-3 py-2 cifre">' . e((string) $r['tooth']) . '</td>'
         . '<td class="px-3 py-2"><span class="font-medium">' . e($r['name']) . '</span>'
         . ((int) $r['discount'] > 0 ? '<span class="block text-mic text-discret">Reducere ' . e(lei((int) $r['discount'])) . '</span>' : '')
-        . ((int) $r['lab_cost'] > 0 ? '<span class="block text-mic text-discret">Laborator ' . e(lei((int) $r['lab_cost'])) . '</span>' : '')
+        . ((int) $r['lab_cost'] > 0 || $r['lab_id'] ? '<span class="block text-mic text-discret">Laborator' . ((int) $r['lab_cost'] > 0 ? ' ' . e(lei((int) $r['lab_cost'])) : '') . ($r['lab_id'] && isset($labOptions[(int) $r['lab_id']]) ? ' · ' . e($labOptions[(int) $r['lab_id']]) : '') . '</span>' : '')
         . ($r['notes'] ? '<span class="block text-mic text-discret">' . e($r['notes']) . '</span>' : '') . $ledgerTag($r) . $edit . '</td>'
         . '<td class="whitespace-nowrap px-3 py-2">' . e($r['doctor'] ?? '—') . ($r['clinic'] ? '<span class="block text-mic text-discret">' . e($r['clinic']) . '</span>' : '') . '</td>'
         . '<td class="px-3 py-2 text-right cifre whitespace-nowrap">' . e(lei($due)) . '</td>'

@@ -9,6 +9,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/crm.php';
 require __DIR__ . '/billing.php';
 require __DIR__ . '/procedures.php';
+require __DIR__ . '/payouts.php';
 require __DIR__ . '/clinical.php';
 require __DIR__ . '/ai.php';
 require __DIR__ . '/kiosk.php';
@@ -108,6 +109,7 @@ $routes = [
     '#^/admin/incasari$#' => ['incasari', 'billing'],
     '#^/admin/incasari/(\d+)/chitanta$#' => ['chitanta', 'billing'],
     '#^/admin/rapoarte$#' => ['rapoarte', null],
+    '#^/admin/incasari-medici$#' => ['incasari-medici', 'admin'],
     '#^/admin/rapoarte/incasari$#' => ['raport-incasari', 'procedures.pay'],
     '#^/admin/gdpr$#' => ['gdpr', 'gdpr'],
     '#^/admin/jurnal$#' => ['jurnal', 'audit'],
