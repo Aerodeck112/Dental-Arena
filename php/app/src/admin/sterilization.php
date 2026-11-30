@@ -126,15 +126,39 @@ function steril_report_decode(string $raw): string
 {
     if (str_starts_with($raw, "\xFF\xFE") || str_starts_with($raw, "\xFE\xFF")) {
         $raw = (string) mb_convert_encoding(substr($raw, 2), 'UTF-8', str_starts_with($raw, "\xFF\xFE") ? 'UTF-16LE' : 'UTF-16BE');
+    } elseif (($utf16 = steril_utf16_guess($raw)) !== null) {
+        // UTF-16 without its mark (a NUL byte beside each letter).
+        $raw = (string) mb_convert_encoding($raw, 'UTF-8', $utf16);
     } elseif (str_starts_with($raw, "\xEF\xBB\xBF")) {
         $raw = substr($raw, 3);
     } elseif (!mb_check_encoding($raw, 'UTF-8')) {
         $win = function_exists('iconv') ? @iconv('CP1250', 'UTF-8//IGNORE', $raw) : false;
         $raw = $win !== false ? $win : (string) mb_convert_encoding($raw, 'UTF-8', 'ISO-8859-2');
     }
-    $text = str_replace(["\r\n", "\r"], "\n", $raw);
+    // NUL bytes some autoclaves pad their files with, and the other control characters, go.
+    $text = str_replace(["\r\n", "\r", "\0"], ["\n", "\n", ''], $raw);
     $text = preg_replace('/[^\P{C}\n\t]/u', '', $text) ?? '';
     return rtrim(preg_replace("/\n{4,}/", "\n\n\n", $text) ?? $text);
+}
+
+/** 'UTF-16LE' / 'UTF-16BE' when the text is UTF-16 without its mark (NUL every other byte), else null. */
+function steril_utf16_guess(string $raw): ?string
+{
+    $n = min(strlen($raw) - strlen($raw) % 2, 4000);
+    if ($n < 4) {
+        return null;
+    }
+    $even = $odd = 0;
+    for ($i = 0; $i < $n; $i += 2) {
+        $even += $raw[$i] === "\0" ? 1 : 0;
+        $odd += $raw[$i + 1] === "\0" ? 1 : 0;
+    }
+    $half = $n / 2;
+    return match (true) {
+        $odd > $half * 0.4 && $even < $half * 0.05 => 'UTF-16LE',
+        $even > $half * 0.4 && $odd < $half * 0.05 => 'UTF-16BE',
+        default => null,
+    };
 }
 
 /**
@@ -151,14 +175,24 @@ function steril_attach_report(int $cycleId, array $file, array $user): void
     if ($raw === '' || strlen($raw) > STERIL_REPORT_MAX_BYTES) {
         throw new DomainException('Raportul trebuie să fie un fișier text (.txt) de cel mult 1 MB.');
     }
-    // A text file: no NUL bytes (except in UTF-16), no image or PDF.
-    $utf16 = str_starts_with($raw, "\xFF\xFE") || str_starts_with($raw, "\xFE\xFF");
-    if ((!$utf16 && str_contains($raw, "\0")) || preg_match('/^(%PDF|\x89PNG|\xFF\xD8|PK\x03\x04)/', $raw)) {
-        throw new DomainException('Fișierul nu este un raport text (.txt). Alegeți fișierul dat de autoclav.');
+    // Not an image, a PDF or an archive; then, once read, mostly letters, digits and signs (whatever
+    // the autoclave's encoding, UTF-16 and NUL padding included).
+    if (preg_match('/^(%PDF|\x89PNG|\xFF\xD8\xFF|GIF8|PK\x03\x04|Rar!|7z\xBC\xAF)/', $raw)) {
+        throw new DomainException('Fișierul ales e o poză, un PDF sau o arhivă, nu raportul text al autoclavului (.txt).');
+    }
+    // A program or a binary log has many control bytes; a text has almost none (UTF-16 aside).
+    $isUtf16 = str_starts_with($raw, "\xFF\xFE") || str_starts_with($raw, "\xFE\xFF") || steril_utf16_guess($raw) !== null;
+    if (!$isUtf16 && preg_match_all('/[\x01-\x08\x0E-\x19\x1C-\x1F\x7F]/', $raw) > max(8, strlen(rtrim($raw, "\0")) * 0.02)) {
+        throw new DomainException('Fișierul nu se poate citi ca text. Trimiteți-ne fișierul, să vedem cum îl scrie autoclavul.');
     }
     $text = steril_report_decode($raw);
+    $chars = mb_strlen($text);
     if (trim($text) === '') {
         throw new DomainException('Fișierul e gol.');
+    }
+    $readable = preg_match_all('/[\p{L}\p{N}\p{P}\p{S}\s]/u', $text);
+    if ($chars > 0 && $readable / $chars < 0.8) {
+        throw new DomainException('Fișierul nu se poate citi ca text. Trimiteți-ne fișierul, să vedem cum îl scrie autoclavul.');
     }
     $name = mb_substr(preg_replace('/[^\p{L}\p{N} ._()-]+/u', '_', (string) ($file['name'] ?? 'raport.txt')) ?? 'raport.txt', 0, 190);
     db_update('sterilization_cycles', ['report_text' => $text, 'report_name' => $name, 'report_at' => now_sql(), 'report_by' => (int) $user['id']], 'id = :id', ['id' => $cycleId]);
@@ -184,10 +218,11 @@ function steril_report_summary(string $text): array
             continue;
         }
         // The result: a line about the result / the end of the cycle.
-        if (preg_match('/\b(result|rezultat|status|stare|cycle|ciclu|ciclul|program)\b/iu', $l)) {
-            if (preg_match('/\b(fail(ed|ure)?|error|eroare|abort(ed)?|alarm[aă]?|e[sș]uat|ne ?reu[sș]it|interrupted|întrerupt)\b/iu', $l)) {
+        // (English, Romanian, German and Italian, as the autoclaves write them.)
+        if (preg_match('/\b(result|rezultat|status|stare|cycle|ciclu|ciclul|program|programm|ergebnis|charge|esito|ciclo)\b/iu', $l)) {
+            if (preg_match('/\b(fail(ed|ure)?|error|eroare|abort(ed)?|alarm[aă]?|e[sș]uat|ne ?reu[sș]it|interrupted|întrerupt|fehler|abbruch|abgebrochen|errore|allarme|fallito|interrotto)\b/iu', $l)) {
                 $result = 'fail';
-            } elseif ($result === null && preg_match('/\b(passed|pass|ok|success(ful)?|completed?|correct|corect|reu[sș]it|terminat cu succes|end of cycle)\b/iu', $l)) {
+            } elseif ($result === null && preg_match('/\b(passed|pass|ok|success(ful)?|completed?|correct|corect|reu[sș]it|terminat cu succes|end of cycle|erfolgreich|superato|positivo|completato|concluso)\b/iu', $l)) {
                 $result = 'ok';
             }
         }

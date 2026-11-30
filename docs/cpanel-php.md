@@ -902,3 +902,6 @@ din copia bazei de date nu mai pot fi citite.
   (steril / expirat / folosit, fără pacient), ciclul, autoclavul, programul și raportul. Tokenul
   (10 caractere, câte unul pe plic) împiedică încercarea codurilor la rând. Etichetele tipărite
   înainte duc la panou (doar cu cont); se pot tipări din nou.
+- Fișierul autoclavului se citește și când e UTF-16 fără marcaj, are zerouri (NUL) la final sau coduri
+  de imprimantă; se refuză doar pozele, PDF-urile, arhivele și fișierele binare. Rezultatul ciclului
+  se recunoaște și în germană și italiană (Ergebnis / Esito, erfolgreich / superato, Fehler / errore).
