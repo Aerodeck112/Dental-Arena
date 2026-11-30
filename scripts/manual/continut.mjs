@@ -42,8 +42,19 @@ ${pasi([
   `Deschideți <span class="adresa-inline">dentalarena.ro/admin</span>.`,
   `Scrieți adresa de e-mail și parola primite de la administrator, apoi apăsați ${b("Intrați")}.`,
   `La prima intrare, panoul vă duce la ${b("Contul meu")}: alegeți o parolă a dumneavoastră (cel puțin 10 caractere). De acum intrați cu ea.`,
+  `Dacă aveți <strong>dubla autentificare</strong>, după parolă panoul cere <strong>codul de 6 cifre</strong> din aplicația de pe telefon (Google Authenticator, Microsoft Authenticator). Pe calculatorul clinicii puteți bifa ${b("Țineți minte acest calculator")}: nu mai cere codul un timp (de obicei 30 de zile).`,
 ])}
-${sfat("După 10 încercări greșite în 15 minute, intrarea se blochează pentru un sfert de oră. Dacă ați uitat parola, suportul tehnic (VITIM) vă pune una nouă de început.")}
+${sfat("După 10 încercări greșite în 15 minute (parolă sau cod), intrarea se blochează pentru un sfert de oră. Dacă ați uitat parola, suportul tehnic (VITIM) vă pune una nouă de început.")}
+<h3>Dubla autentificare</h3>
+<p>Cu ea, cine vă află parola tot nu poate intra fără telefonul dumneavoastră. Pentru administratori și VITIM e obligatorie (sau pentru toată echipa, dacă VITIM așa a ales): panoul vă duce singur la configurare. Ceilalți o pornesc din ${b("Contul meu")} → ${b("Porniți dubla autentificare")}.</p>
+${pasi([
+  "Instalați pe telefon Google Authenticator sau Microsoft Authenticator (gratuite).",
+  `În aplicație: „+” → „Scanați un cod QR” și scanați codul de pe pagina ${b("Securitate")} (sau scrieți cheia de sub el).`,
+  `Scrieți codul de 6 cifre arătat de aplicație și apăsați ${b("Porniți")}.`,
+  `Notați sau tipăriți cele <strong>10 coduri de rezervă</strong>: fiecare merge o dată, în locul codului de pe telefon, dacă nu aveți telefonul. Nu se mai arată a doua oară.`,
+])}
+${sfat("Telefon pierdut sau schimbat, fără coduri de rezervă: VITIM vă resetează dubla autentificare (Setări → Securitate → Resetați) și o configurați din nou. Codul se schimbă la 30 de secunde; dacă nu e primit, verificați că ora telefonului se potrivește automat.")}
+${sfat("Fără niciun clic un timp (de obicei o oră), panoul vă scoate singur: un calculator lăsat deschis la recepție nu rămâne în cont.")}
 <h3>Ieșirea</h3>
 <p>Butonul ${b("Ieșire")} e jos, în meniul din stânga (pe telefon: în meniul de sus). Pe un calculator folosit de mai multe persoane, ieșiți de fiecare dată când plecați.</p>
 <h3>Contul meu</h3>
@@ -855,6 +866,8 @@ export const vitimAdmin = () => ({
 <li>Toate rămân și în ${b("Jurnal")}.</li>
 </ul>
 ${img("azi-vitim", "Pe pagina Azi: ce a schimbat VITIM.")}
+<h3>Securitatea</h3>
+<p>Regulile le stabilește VITIM în ${b("Setări")} → ${b("Securitate")}: pentru cine e obligatorie dubla autentificare (administratori și VITIM, sau toată echipa), câte zile e ținut minte un calculator, după câte minute fără activitate se iese singur din panou și cât de lungă trebuie să fie o parolă. Acolo vede și starea fiecărui cont, intrările recente, codurile greșite, și resetează dubla autentificare pentru un telefon pierdut. Orice schimbare de reguli o primiți ca toate schimbările lui VITIM.</p>
 ${sfat("Pentru un cont nou, o parolă uitată, o setare de mesaje sau o actualizare, scrieți-i lui VITIM. Partea financiară (facturi, încasări) o pornește tot VITIM, la începutul etapei a doua.")}`,
 });
 

@@ -27,6 +27,9 @@ $page = static function (string $name, array $vars = []): never {
 if ($path === '/admin/intrare') {
     $page('intrare');
 }
+if ($path === '/admin/intrare/cod') {
+    $page('intrare-cod');
+}
 if ($path === '/admin/iesire') {
     if ($method === 'POST') {
         csrf_check();
@@ -81,6 +84,7 @@ $routes = [
     '#^/admin/marketing$#' => ['marketing', 'admin'],
     '#^/admin/marketing/(noua|\d+)$#' => ['campanie', 'admin'],
     '#^/admin/setari/mesaje$#' => ['setari-mesaje', 'config'],
+    '#^/admin/setari/securitate$#' => ['setari-securitate', 'config'],
     '#^/admin/setari/ai$#' => ['setari-ai', 'config'],
     '#^/admin/tablete$#' => ['tablete', 'config'],
     '#^/admin/actualizare$#' => ['actualizare', 'config'],
@@ -118,6 +122,7 @@ $routes = [
     '#^/admin/utilizatori/(nou|\d+)$#' => ['utilizator', 'config'],
     '#^/admin/setari$#' => ['setari', 'config'],
     '#^/admin/cont$#' => ['cont', null],
+    '#^/admin/securitate$#' => ['securitate', null],
 ];
 foreach ($routes as $re => [$name, $who]) {
     if (preg_match($re, $path, $m)) {

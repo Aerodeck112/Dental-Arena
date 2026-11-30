@@ -912,3 +912,22 @@ din copia bazei de date nu mai pot fi citite.
 - Sterilizare → fila „Conținutul plicurilor” (/admin/sterilizare/continuturi): adăugați, redenumiți,
   mutați, ștergeți conținuturile (aceeași setare ca în Setări sterilizare); o dublură e refuzată,
   plicurile făcute își păstrează textul.
+
+## Securitate: dubla autentificare și regulile (decembrie 2026)
+
+- Migrarea `032_two_factor.sql`; `src/security.php`. Dubla autentificare cu o aplicație de pe telefon
+  (TOTP, RFC 6238: Google / Microsoft Authenticator): după parolă, /admin/intrare/cod cere codul de
+  6 cifre (pas de 30 s, ±1 pas toleranță, un cod nu se folosește de două ori). Cheia e criptată
+  (AES-256-GCM, `secret_seal`), 10 coduri de rezervă de unică folosință (doar amprenta lor).
+- Contul meu → Securitate (/admin/securitate): pornirea (cod QR sau cheia), coduri de rezervă noi,
+  calculatoarele ținute minte (cookie HttpOnly, token aleator, doar amprenta lui în `user_devices`),
+  oprirea (doar când regula nu o cere; cu parola și codul).
+- Setări → Securitate (VITIM): obligatorie pentru toți / administratori și VITIM (implicit) / nimeni;
+  calculatoare ținute minte 0/1/7/30 de zile; ieșire automată după 15 min…8 ore fără activitate
+  (implicit o oră); parola minimă 10/12/14/16. Starea fiecărui cont și „Resetați” (telefon pierdut:
+  cheia, codurile și calculatoarele se șterg, contul iese din panou). Intrările recente, codurile
+  greșite, parolele greșite din ultimele 24 de ore.
+- Codurile greșite intră în aceeași blocare ca parolele (10 în 15 minute pe e-mail sau rețea).
+  „Închideți toate sesiunile” și resetarea uită și calculatoarele ținute minte.
+- Contul care trebuie s-o aibă și n-o are e dus la configurare la prima intrare (nu poate deschide
+  altă pagină până atunci).

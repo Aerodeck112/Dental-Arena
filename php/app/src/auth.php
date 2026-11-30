@@ -8,6 +8,8 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/security.php';
+
 const ROLES = ['admin' => 'Administrator', 'admin-medic' => 'Administrator medic', 'receptie' => 'Recepție', 'medic' => 'Medic', 'asistent' => 'Asistent(ă) medical(ă)', 'tehnic' => 'Suport tehnic (VITIM)'];
 /** The roles that administer (see everything, both clinics). */
 const ADMIN_ROLES = ['admin', 'admin-medic', 'tehnic'];
@@ -64,11 +66,19 @@ function current_user(): ?array
     if ($id) {
         $row = db_one('SELECT * FROM users WHERE id = ? AND active = 1', [$id]);
         // A password change ends the other sessions of the account.
+        $idle = security_settings()['inactivitate_minute'];
         if ($row && hash_equals((string) ($_SESSION['pw'] ?? ''), substr($row['password_hash'], -16)) && (int) ($_SESSION['sv'] ?? 0) === (int) ($row['session_version'] ?? 0)) {
+            // Signed out after the minutes of inactivity of the rule (Setări → Securitate).
+            if ($idle > 0 && isset($_SESSION['seen']) && time() - (int) $_SESSION['seen'] > $idle * 60) {
+                unset($_SESSION['user_id'], $_SESSION['pw'], $_SESSION['sv'], $_SESSION['seen']);
+                flash('Ați fost scos din panou după ' . count_ro($idle, 'un minut', 'minute') . ' fără activitate. Intrați din nou.', 'info');
+                return $user = null;
+            }
+            $_SESSION['seen'] = time();
             $row['locationIds'] = array_map('intval', array_column(db_all('SELECT location_id FROM user_locations WHERE user_id = ?', [$row['id']]), 'location_id'));
             $user = $row;
         } else {
-            unset($_SESSION['user_id'], $_SESSION['pw'], $_SESSION['sv']);
+            unset($_SESSION['user_id'], $_SESSION['pw'], $_SESSION['sv'], $_SESSION['seen']);
         }
     }
     return $user;
@@ -155,6 +165,11 @@ function require_login(bool $adminOnly = false): array
         flash('Alegeți o parolă nouă înainte de a continua.', 'info');
         redirect('/admin/cont');
     }
+    // The rule asks the second factor of this account and it is not set up yet: it is set up now.
+    if (two_factor_required($u) && !two_factor_on($u) && !in_array(request_path(), ['/admin/securitate', '/admin/iesire'], true)) {
+        flash('Pentru siguranță, contul dumneavoastră are nevoie de dubla autentificare. Configurați-o acum (durează un minut).', 'info');
+        redirect('/admin/securitate');
+    }
     if ($adminOnly && !is_admin($u)) {
         flash('Pagina este doar pentru administratori.', 'eroare');
         redirect('/admin');
@@ -185,15 +200,83 @@ function attempt_login(string $email, string $password): ?string
         $user['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
         db_update('users', ['password_hash' => $user['password_hash']], 'id = :id', ['id' => $user['id']]);
     }
+    // The second factor: the code from the phone, unless this computer is remembered.
+    if (two_factor_on($user) && !device_trusted((int) $user['id'])) {
+        session_begin();
+        session_regenerate_id(true);
+        $_SESSION['2fa'] = ['uid' => (int) $user['id'], 'at' => time()];
+        return LOGIN_NEEDS_CODE;
+    }
+    login_finish($user, two_factor_on($user) ? 'parolă, calculator ținut minte' : 'parolă');
+    return null;
+}
+
+/** The account waiting for its code (the password was right, at most 10 minutes ago), or null. */
+function login_pending_user(): ?array
+{
+    session_begin();
+    $p = $_SESSION['2fa'] ?? null;
+    if (!is_array($p) || (int) ($p['at'] ?? 0) < time() - 600) {
+        unset($_SESSION['2fa']);
+        return null;
+    }
+    $u = db_one('SELECT * FROM users WHERE id = ? AND active = 1', [(int) $p['uid']]);
+    return $u !== null && two_factor_on($u) ? $u : null;
+}
+
+/**
+ * The code from the phone (or a recovery code) after the password. Wrong codes count as wrong
+ * passwords (the same lock after too many).
+ *
+ * @return string|null an error message, or null when logged in
+ */
+function login_with_code(string $code, bool $remember): ?string
+{
+    $user = login_pending_user();
+    if ($user === null) {
+        return 'Au trecut mai mult de 10 minute. Intrați din nou cu e-mailul și parola.';
+    }
+    $email = (string) $user['email'];
+    $ip = client_ip_hash();
+    $since = date('Y-m-d H:i:s', time() - LOGIN_WINDOW_MINUTES * 60);
+    if ((int) db_value('SELECT COUNT(*) FROM login_attempts WHERE (ip_hash = ? OR email = ?) AND created_at > ?', [$ip, $email, $since]) >= LOGIN_MAX_ATTEMPTS) {
+        return 'Prea multe încercări. Așteptați ' . LOGIN_WINDOW_MINUTES . ' minute și încercați din nou.';
+    }
+    $secret = secret_open((string) $user['totp_secret']);
+    $digits = preg_replace('/\D/', '', $code) ?? '';
+    $how = null;
+    if (strlen($digits) === 6 && ($step = totp_verify($secret, $digits, $user['totp_last_step'] !== null ? (int) $user['totp_last_step'] : null)) !== null) {
+        db_update('users', ['totp_last_step' => $step], 'id = :id', ['id' => (int) $user['id']]);
+        $how = 'cod din aplicație';
+    } elseif (strlen($digits) !== 6 && recovery_code_use($user, $code)) {
+        $how = 'cod de rezervă (au rămas ' . recovery_codes_left(db_one('SELECT * FROM users WHERE id = ?', [(int) $user['id']])) . ')';
+    }
+    if ($how === null) {
+        db_insert('login_attempts', ['email' => $email, 'ip_hash' => $ip, 'created_at' => now_sql()]);
+        audit('cod-gresit', $email, (int) $user['id']);
+        return 'Codul nu este corect. Scrieți codul de acum din aplicație (se schimbă la 30 de secunde).';
+    }
+    unset($_SESSION['2fa']);
+    login_finish($user, $how);
+    if ($remember) {
+        device_remember((int) $user['id']);
+    }
+    return null;
+}
+
+/** Signs the account in (after the password, and the code when it has one). */
+function login_finish(array $user, string $how = ''): void
+{
+    $email = (string) $user['email'];
     session_begin();
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['pw'] = substr($user['password_hash'], -16);
     $_SESSION['sv'] = (int) ($user['session_version'] ?? 0);
+    $_SESSION['seen'] = time();
     db_update('users', ['last_login_at' => now_sql()], 'id = :id', ['id' => $user['id']]);
-    db_run('DELETE FROM login_attempts WHERE email = ? OR created_at < ?', [$email, $since]);
-    audit('autentificare', $email, (int) $user['id']);
-    return null;
+    db_run('DELETE FROM login_attempts WHERE email = ? OR created_at < ?', [$email, date('Y-m-d H:i:s', time() - LOGIN_WINDOW_MINUTES * 60)]);
+    audit('autentificare', $email . ($how !== '' ? " · {$how}" : ''), (int) $user['id']);
 }
 
 function logout(): void
@@ -210,6 +293,8 @@ function logout(): void
 function end_all_sessions(int $userId, bool $keepThis = false): void
 {
     db_run('UPDATE users SET session_version = session_version + 1 WHERE id = ?', [$userId]);
+    // The remembered computers ask the code again too.
+    devices_forget($userId);
     session_begin();
     if ($keepThis && (int) ($_SESSION['user_id'] ?? 0) === $userId) {
         $_SESSION['sv'] = (int) db_value('SELECT session_version FROM users WHERE id = ?', [$userId]);
@@ -229,8 +314,9 @@ function set_password(int $userId, string $password, bool $mustChange = false): 
 
 function password_problem(string $password): ?string
 {
-    if (mb_strlen($password) < 10) {
-        return 'Parola trebuie să aibă cel puțin 10 caractere.';
+    $min = security_settings()['parola_min'];
+    if (mb_strlen($password) < $min) {
+        return "Parola trebuie să aibă cel puțin {$min} caractere.";
     }
     if (in_array(mb_strtolower($password), ['parola-demo-2026', 'dentalarena', '1234567890', 'parola1234'], true)) {
         return 'Alegeți o parolă mai greu de ghicit.';

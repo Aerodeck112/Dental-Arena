@@ -16,6 +16,10 @@ if (is_post()) {
     if ($error === null) {
         redirect($back);
     }
+    // The password was right; the code from the phone follows.
+    if ($error === LOGIN_NEEDS_CODE) {
+        redirect('/admin/intrare/cod?inapoi=' . rawurlencode($back));
+    }
 }
 
 $body = '<div class="mx-auto mt-6 max-w-md lg:mt-16">'

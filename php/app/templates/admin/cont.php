@@ -101,13 +101,20 @@ if (!$forced) {
         . '<div><button type="submit" class="' . e(btn('primary')) . '">Salvați notificările</button></div></form>';
 }
 
-$extra = $forced ? '' : '<form method="post" class="flex min-w-0 flex-col gap-4 rounded-panou border border-linie bg-suprafata p-6">' . csrf_field() . '<input type="hidden" name="op" value="tema">'
+// The second factor: its state and the way to its page.
+$u2 = db_one('SELECT totp_secret, totp_enabled_at, role FROM users WHERE id = ?', [(int) $user['id']]);
+$twoOn = two_factor_on($u2);
+$extra = $forced ? '' : '<section class="flex min-w-0 flex-col gap-3 rounded-panou border ' . ($twoOn ? 'border-linie' : 'border-2 border-mustar') . ' bg-suprafata p-6">'
+    . '<h2 class="text-h3 font-semibold">Dubla autentificare</h2>'
+    . '<p class="text-corp ' . ($twoOn ? 'text-actiune' : 'text-discret') . '">' . ($twoOn ? icon('check', 18, 'inline') . ' Pornită: la intrare, după parolă, se cere codul din telefon.' : 'Oprită. Cu ea, cine vă află parola tot nu poate intra fără telefonul dumneavoastră.') . '</p>'
+    . '<div><a href="/admin/securitate" class="' . e(btn($twoOn ? 'secondary' : 'primary')) . '">' . icon('lock', 18) . ($twoOn ? 'Securitate: coduri de rezervă, calculatoare' : 'Porniți dubla autentificare') . '</a></div></section>'
+    . '<form method="post" class="flex min-w-0 flex-col gap-4 rounded-panou border border-linie bg-suprafata p-6">' . csrf_field() . '<input type="hidden" name="op" value="tema">'
     . '<h2 class="text-h3 font-semibold">Aspectul panoului</h2>'
     . radio_group('theme', 'Culorile', PANEL_THEMES, ['value' => (string) ($user['theme'] ?? 'luminos'), 'inline' => true])
     . '<div><button type="submit" class="' . e(btn('secondary')) . '">Salvați</button></div></form>'
     . '<form method="post" class="flex min-w-0 flex-col gap-4 rounded-panou border border-linie bg-suprafata p-6" data-confirma="Ieșiți din cont de pe toate celelalte dispozitive?">' . csrf_field() . '<input type="hidden" name="op" value="sesiuni">'
     . '<h2 class="text-h3 font-semibold">Dispozitivele mele</h2>'
-    . '<p class="text-corp text-discret">Dacă ați intrat în cont pe un calculator sau telefon pe care nu-l mai folosiți (sau l-ați pierdut), ieșiți de peste tot. Aici rămâneți în cont.</p>'
+    . '<p class="text-corp text-discret">Dacă ați intrat în cont pe un calculator sau telefon pe care nu-l mai folosiți (sau l-ați pierdut), ieșiți de peste tot. Aici rămâneți în cont. Calculatoarele ținute minte vor cere din nou codul.</p>'
     . '<div><button type="submit" class="' . e(btn('secondary')) . '">' . icon('log-out', 18) . 'Ieșiți de pe celelalte dispozitive</button></div></form>';
 $body = admin_header('Contul meu', $forced ? 'Alegeți o parolă a dumneavoastră înainte să continuați.' : $user['email'])
     . '<div class="grid max-w-5xl gap-8 lg:grid-cols-2">' . $password . $notices . $extra . '</div>';

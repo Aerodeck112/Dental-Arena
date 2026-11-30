@@ -851,6 +851,12 @@ function seller_block(?array $clinic = null): string
 
 const AUDIT_LABELS = [
     'autentificare' => 'Intrare în panou',
+    'cod-gresit' => 'Cod de autentificare greșit',
+    'doi-factori-pornit' => 'Dubla autentificare pornită',
+    'doi-factori-oprit' => 'Dubla autentificare oprită',
+    'doi-factori-resetat' => 'Dubla autentificare resetată',
+    'doi-factori-coduri-noi' => 'Coduri de rezervă noi',
+    'securitate-reguli' => 'Regulile de securitate schimbate',
     'iesire' => 'Ieșire din panou',
     'parola-schimbata' => 'Parolă schimbată',
     'stergere-cereri-vechi' => 'Cereri vechi șterse automat',
