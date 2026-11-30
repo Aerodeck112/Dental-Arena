@@ -111,6 +111,9 @@ if (is_post() && $manage) {
                 if ($to === 'prezentat') {
                     $row['presented_at'] = now_sql();
                 }
+                if ($to === 'finalizat') {
+                    $row['finished_at'] = now_sql();
+                }
                 if ($to === 'acceptat') {
                     $row['accepted_at'] = now_sql();
                     db_run("UPDATE treatment_plan_items SET status = 'acceptat' WHERE plan_id = ? AND status = 'propus'", [$plan['id']]);

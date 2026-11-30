@@ -972,3 +972,6 @@ din copia bazei de date nu mai pot fi citite.
   Finalizat când toate liniile neanulate sunt efectuate.
 - Avansul: o plată fără procedură efectuată rămâne avans și `procedures_allocate()` o trece pe
   lucrări când se efectuează.
+- Raport încasări: „Planuri de tratament pe medic” (după medicul planului, clinica și filtrul de
+  medic): întocmite (`created_at`), acceptate (`accepted_at` sau `activated_at`) și finalizate
+  (`finished_at`, nou în 036) în perioadă; pe ecran, în PDF și în Excel.

@@ -359,7 +359,7 @@ function plan_refresh_status(int $planId): void
         default => $plan['status'] === 'finalizat' ? 'in-curs' : $plan['status'],
     };
     if ($to !== $plan['status']) {
-        db_update('treatment_plans', ['status' => $to, 'updated_at' => now_sql()], 'id = :id', ['id' => $planId]);
+        db_update('treatment_plans', ['status' => $to, 'finished_at' => $to === 'finalizat' ? now_sql() : null, 'updated_at' => now_sql()], 'id = :id', ['id' => $planId]);
     }
 }
 

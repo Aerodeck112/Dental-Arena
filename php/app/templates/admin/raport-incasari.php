@@ -124,6 +124,26 @@ $filterText = implode(', ', array_filter([
 ]));
 $head = ['Data', 'Ora', 'Nume și prenume', 'Procedura', 'Medic', 'Încasat de', 'Mod plată', 'Suma (lei)'];
 
+// The treatment plans of each doctor in the period: made, accepted (or activated), finished.
+$planCount = [];
+if ($clinicIds !== []) {
+    $planWhere = ' AND (tp.location_id IS NULL OR tp.location_id IN (' . implode(',', array_map('intval', $clinicIds)) . '))'
+        . ($doctorFilter !== null ? ' AND tp.doctor_id = ' . (int) $doctorFilter : '') . ($ownDoctor !== null ? ' AND tp.doctor_id = ' . (int) $ownDoctor : '');
+    $toEnd = $to . ' 23:59:59';
+    foreach (db_all("SELECT tp.doctor_id,
+            SUM(tp.created_at BETWEEN ? AND ?) AS made,
+            SUM(COALESCE(tp.accepted_at, tp.activated_at) BETWEEN ? AND ?) AS accepted,
+            SUM(tp.status = 'finalizat' AND COALESCE(tp.finished_at, tp.updated_at) BETWEEN ? AND ?) AS finished
+        FROM treatment_plans tp WHERE tp.status <> 'anulat' AND tp.doctor_id IS NOT NULL{$planWhere}
+        GROUP BY tp.doctor_id", [$from, $toEnd, $from, $toEnd, $from, $toEnd]) as $pc) {
+        if ((int) $pc['made'] + (int) $pc['accepted'] + (int) $pc['finished'] > 0) {
+            $planCount[$docName((int) $pc['doctor_id'])] = ['made' => (int) $pc['made'], 'accepted' => (int) $pc['accepted'], 'finished' => (int) $pc['finished']];
+        }
+    }
+    ksort($planCount);
+}
+$planTotals = ['made' => array_sum(array_column($planCount, 'made')), 'accepted' => array_sum(array_column($planCount, 'accepted')), 'finished' => array_sum(array_column($planCount, 'finished'))];
+
 // ── Excel ──
 if (query('excel') === '1') {
     audit('export-raport', "Raport încasări, {$periodText}");
@@ -143,6 +163,15 @@ if (query('excel') === '1') {
     $x[] = ['', '', '', '', '', '', ['v' => 'TOTAL', 's' => 'b'], ['v' => $total, 's' => 'lei-b']];
     foreach ($byMethod as $m => $sum) {
         $x[] = ['', '', '', '', '', '', $m, ['v' => $sum, 's' => 'lei']];
+    }
+    if ($planCount !== []) {
+        $x[] = [];
+        $x[] = [['v' => 'Planuri de tratament pe medic', 's' => 'b']];
+        $x[] = [['v' => 'Medic', 's' => 'b'], ['v' => 'Întocmite', 's' => 'b'], ['v' => 'Acceptate', 's' => 'b'], ['v' => 'Finalizate', 's' => 'b']];
+        foreach ($planCount as $d => $c) {
+            $x[] = [$d, $c['made'], $c['accepted'], $c['finished']];
+        }
+        $x[] = [['v' => 'Total', 's' => 'b'], $planTotals['made'], $planTotals['accepted'], $planTotals['finished']];
     }
     xlsx_download('raport-incasari-' . ($from === $to ? $from : "{$from}-{$to}") . '.xlsx', 'Încasări', $x, [11, 7, 26, 38, 18, 18, 14, 13]);
 }
@@ -177,6 +206,13 @@ $summary = $rows === [] ? '' : '<div class="mt-6 grid gap-6 sm:grid-cols-2 print
     . '<div><h2 class="mb-2 font-semibold">Pe modul de plată</h2><dl class="grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1">' . implode('', array_map(static fn ($m, $s) => '<dt>' . e($m) . '</dt><dd class="cifre text-right">' . e(lei($s)) . '</dd>', array_keys($byMethod), $byMethod)) . '</dl></div>'
     . '<div><h2 class="mb-2 font-semibold">Pe medic</h2><dl class="grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1">' . implode('', array_map(static fn ($d, $s) => '<dt>' . e($d) . '</dt><dd class="cifre text-right">' . e(lei($s)) . '</dd>', array_keys($byDoctor), $byDoctor)) . '</dl></div></div>';
 
+// The plans per doctor (on screen, on paper).
+$plansBox = $planCount === [] ? '' : '<div class="mt-6 print:text-[11px]"><h2 class="mb-2 font-semibold">Planuri de tratament pe medic</h2>'
+    . '<div class="relative max-w-2xl overflow-x-auto"><table class="w-full border-collapse text-corp print:text-[11px]"><thead><tr><th scope="col" class="' . $th . '">Medic</th><th scope="col" class="' . $th . ' text-right">Întocmite</th><th scope="col" class="' . $th . ' text-right">Acceptate</th><th scope="col" class="' . $th . ' text-right">Finalizate</th></tr></thead><tbody>'
+    . implode('', array_map(static fn ($d, $c) => '<tr class="border-t border-linie"><td class="px-2 py-1.5">' . e($d) . '</td><td class="cifre px-2 py-1.5 text-right">' . $c['made'] . '</td><td class="cifre px-2 py-1.5 text-right">' . $c['accepted'] . '</td><td class="cifre px-2 py-1.5 text-right">' . $c['finished'] . '</td></tr>', array_keys($planCount), $planCount))
+    . '</tbody><tfoot><tr class="border-t-2 border-cerneala font-semibold"><td class="px-2 py-1.5">Total</td><td class="cifre px-2 py-1.5 text-right">' . $planTotals['made'] . '</td><td class="cifre px-2 py-1.5 text-right">' . $planTotals['accepted'] . '</td><td class="cifre px-2 py-1.5 text-right">' . $planTotals['finished'] . '</td></tr></tfoot></table></div>'
+    . '<p class="mt-1 text-mic text-discret">În perioada aleasă: planuri întocmite, acceptate de pacient (sau activate) și finalizate, după medicul planului.</p></div>';
+
 $filters = ['perioada' => $kind, 'ziua' => $kind === 'zi' ? $day : null, 'luna' => $kind === 'luna' ? $month : null, 'de' => $kind === 'interval' ? $from : null, 'pana' => $kind === 'interval' ? $to : null,
     'clinica' => $clinic, 'medic' => $doctorFilter, 'mod' => $methodFilter, 'incasat' => $byFilter, 'grup' => $group, 'registru' => query('registru')];
 
@@ -191,7 +227,7 @@ if (query('pdf') === '1') {
         . '<p class="text-mic font-semibold">' . e(implode(', ', array_filter([$seller !== null && $seller['legalName'] !== '' ? $seller['legalName'] : 'Dental Arena', $place ? trim(($place['street'] ?? '') . ' ' . ($place['city'] ?? '')) : '', $place && $place['phone'] ? 'Telefon: ' . $place['phone'] : '']))) . '</p></div>'
         . '<p class="text-mic">' . e(count_ro(count($rows), 'o încasare', 'încasări')) . '</p></div>'
         . '<div class="my-3 flex flex-wrap justify-between gap-3 text-mic"><p>' . e($filterText) . '</p><p class="font-semibold">Perioada: ' . e($periodText) . '</p></div>'
-        . $table . $summary;
+        . $table . $summary . $plansBox;
     print_page('Raport încasări ' . $periodText, $pdf, admin_url('/admin/rapoarte/incasari', $filters), true);
     exit;
 }
@@ -241,6 +277,6 @@ $tiles .= '</div>';
 
 $body = admin_header('Raport încasări: ' . $periodText, $filterText . '. Fiecare rând e o procedură plătită: o plată împărțită pe mai multe proceduri apare pe mai multe rânduri.', $actions)
     . '<p class="mb-4"><a href="/admin/rapoarte" class="inline-flex min-h-control items-center gap-1 text-link underline underline-offset-4">' . icon('chevron-left', 16) . 'Rapoarte</a></p>'
-    . $form . $quick . $tiles . $table . $summary
+    . $form . $quick . $tiles . $table . $summary . $plansBox
     . '<p class="mt-6 text-mic text-discret">Încasările se trec în fișa pacientului → Proceduri și plăți → Încasare (recepția și medicii). Plățile anulate nu intră în raport.</p>';
 admin_page('Raport încasări', $body, $user);
