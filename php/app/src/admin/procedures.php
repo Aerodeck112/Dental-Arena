@@ -329,6 +329,7 @@ function plan_activate(array $plan, array $user, int $locationId): int
             'name' => mb_substr($i['description'] . ((int) $i['quantity'] > 1 ? ' × ' . (int) $i['quantity'] : ''), 0, 255),
             'price' => $gross, 'discount' => min($gross, (int) $i['discount'] + $share), 'done' => $done ? 1 : 0,
             'lab_cost' => (int) ($i['lab_cost'] ?? 0), 'lab_id' => isset($i['lab_id']) ? (int) $i['lab_id'] : null,
+            'insurer' => isset(PROC_INSURERS[(string) ($i['insurer'] ?? '')]) ? $i['insurer'] : null, 'insurer_amount' => isset(PROC_INSURERS[(string) ($i['insurer'] ?? '')]) ? (int) $i['insurer_amount'] : 0,
             'notes' => mb_substr('Din planul „' . $plan['title'] . '”', 0, 500), 'source' => 'plan', 'plan_item_id' => (int) $i['id'],
             'ledger_user_id' => proc_new_ledger($user, 'medic', $doc), 'created_by' => (int) $user['id'], 'created_at' => now_sql(), 'updated_at' => now_sql(),
         ]);

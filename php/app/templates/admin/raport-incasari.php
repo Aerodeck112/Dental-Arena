@@ -6,6 +6,8 @@
  * Printed (or saved as PDF) with ?pdf=1, downloaded for Excel with ?excel=1. Reception sees the
  * clinic's payments in its ledger; a doctor the payments for their procedures and the ones they
  * took; the administrators everything, or one ledger.
+ * What CAS or Medoc settles for a procedure („Suma decontată”) is added too, as „Decontat CAS” /
+ * „Decontat Medoc”, on the day the procedure was done (not paid by the patient, so not in the cash).
  */
 declare(strict_types=1);
 
@@ -36,7 +38,8 @@ $clinicIds = $clinic !== null && in_array($clinic, $allowed, true) ? [$clinic] :
 $ownDoctor = $user['role'] === 'medic' ? (int) ($user['doctor_id'] ?? 0) : null;
 $doctors = doctor_short_names();
 $doctorFilter = admin_int(query('medic'));
-$methodFilter = isset(PROC_PAY_METHODS[query('mod')]) ? query('mod') : '';
+$methodFilter = isset(PROC_PAY_METHODS[query('mod')]) || isset(PROC_INSURERS[query('mod')]) ? query('mod') : '';
+$insurerLabel = static fn (string $k) => 'Decontat ' . (PROC_INSURERS[$k] ?? $k);
 $byFilter = admin_int(query('incasat'));
 $group = in_array(query('grup'), ['medic', 'procedura', 'zi'], true) ? query('grup') : '';
 
@@ -56,7 +59,7 @@ if ($clinicIds !== []) {
         $sql .= ' AND pp.received_by = ?';
         $params[] = $byFilter;
     }
-    $payments = db_all($sql . ' ORDER BY pp.paid_on, pp.created_at, pp.id', $params);
+    $payments = isset(PROC_INSURERS[$methodFilter]) ? [] : db_all($sql . ' ORDER BY pp.paid_on, pp.created_at, pp.id', $params);
     $items = [];
     foreach (array_chunk(array_column($payments, 'id'), 800) as $chunk) {
         foreach (db_all('SELECT i.payment_id, i.amount, p.name, p.tooth, p.doctor_id FROM procedure_payment_items i JOIN procedures p ON p.id = i.procedure_id
@@ -81,6 +84,29 @@ if ($clinicIds !== []) {
         if ($left > 0) {
             $rows[] = $base + ['procedure' => 'Avans (încă pe nicio procedură)', 'doctor_id' => 0, 'amount' => $left];
         }
+    }
+    // CAS / Medoc: the sum each settles for a procedure done in the period (not taken by anyone).
+    if (($methodFilter === '' || isset(PROC_INSURERS[$methodFilter])) && $byFilter === null) {
+        [$extraP, $paramsP] = proc_scope_sql(['ledger' => $scope['ledger']], 'p', 'performed_on');
+        $sqlP = 'SELECT p.performed_on, p.insurer, p.insurer_amount, p.name, p.tooth, p.doctor_id, p.patient_id, pt.last_name, pt.first_name, pt.file_number
+            FROM procedures p JOIN patients pt ON pt.id = p.patient_id
+            WHERE p.done = 1 AND p.insurer IS NOT NULL AND p.insurer_amount > 0 AND p.performed_on BETWEEN ? AND ? AND p.location_id IN (' . implode(',', array_map('intval', $clinicIds)) . ')' . $extraP;
+        $paramsP = array_merge([$from, $to], $paramsP);
+        if ($methodFilter !== '') {
+            $sqlP .= ' AND p.insurer = ?';
+            $paramsP[] = $methodFilter;
+        }
+        foreach (db_all($sqlP . ' ORDER BY p.performed_on, p.id', $paramsP) as $d) {
+            if (!isset(PROC_INSURERS[$d['insurer']])) {
+                continue;
+            }
+            $rows[] = [
+                'day' => $d['performed_on'], 'hour' => '', 'patient' => patient_name($d), 'file' => (int) $d['file_number'], 'patient_id' => (int) $d['patient_id'],
+                'who' => PROC_INSURERS[$d['insurer']], 'received_by' => 0, 'method' => $insurerLabel($d['insurer']), 'method_key' => $d['insurer'],
+                'procedure' => $d['name'] . ($d['tooth'] ? ' · ' . $d['tooth'] : ''), 'doctor_id' => $d['doctor_id'] !== null ? (int) $d['doctor_id'] : 0, 'amount' => (int) $d['insurer_amount'],
+            ];
+        }
+        usort($rows, static fn ($a, $b) => [$a['day'], $a['hour']] <=> [$b['day'], $b['hour']]);
     }
     $rows = array_values(array_filter($rows, static fn ($r) => ($doctorFilter === null || $r['doctor_id'] === $doctorFilter)
         && ($ownDoctor === null || ($ownDoctor > 0 && $r['doctor_id'] === $ownDoctor) || $r['received_by'] === (int) $user['id'])));
@@ -118,7 +144,7 @@ $periodText = $from === $to ? format_date($from) : format_date($from) . ' – ' 
 $filterText = implode(', ', array_filter([
     $clinic !== null && isset($names[$clinic]) ? $names[$clinic] : (count($allowed) > 1 ? 'ambele clinici' : ($names[$allowed[0] ?? 0] ?? '')),
     $doctorFilter !== null ? 'Medic: ' . $docName($doctorFilter) : ($ownDoctor !== null ? 'Medic: ' . $docName($ownDoctor) . ' (și încasările mele)' : 'toți medicii'),
-    $methodFilter !== '' ? 'Mod de plată: ' . PROC_PAY_METHODS[$methodFilter] : '',
+    $methodFilter !== '' ? 'Mod de plată: ' . (PROC_PAY_METHODS[$methodFilter] ?? $insurerLabel($methodFilter)) : '',
     $byFilter !== null ? 'Încasat de: ' . (string) db_value('SELECT name FROM users WHERE id = ?', [$byFilter]) : '',
     $scope['ledger'] !== null && is_admin($user) && ledger_users() !== [] ? ledger_label($scope['ledger']) : '',
 ]));
@@ -245,7 +271,8 @@ $userOptions = ['' => 'Oricine'];
 foreach (db_all("SELECT id, name FROM users WHERE id IN (SELECT DISTINCT received_by FROM procedure_payments WHERE received_by IS NOT NULL) ORDER BY name") as $u) {
     $userOptions[(string) $u['id']] = $u['name'];
 }
-$methodOptions = ['' => 'Toate'] + array_filter(PROC_PAY_METHODS, static fn ($k) => $k !== 'qdental' || (int) db_value("SELECT COUNT(*) FROM procedure_payments WHERE method = 'qdental'") > 0, ARRAY_FILTER_USE_KEY);
+$methodOptions = ['' => 'Toate'] + array_filter(PROC_PAY_METHODS, static fn ($k) => $k !== 'qdental' || (int) db_value("SELECT COUNT(*) FROM procedure_payments WHERE method = 'qdental'") > 0, ARRAY_FILTER_USE_KEY)
+    + array_combine(array_keys(PROC_INSURERS), array_map($insurerLabel, array_keys(PROC_INSURERS)));
 $ledgers = ledger_users();
 $form = '<form method="get" class="mb-3 grid gap-4 rounded-panou border border-linie bg-suprafata p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">'
     . select_field('perioada', 'Perioada', ['zi' => 'O zi', 'luna' => 'O lună', 'interval' => 'De la … până la …'], ['value' => $kind])
@@ -269,14 +296,18 @@ $quick = '<p class="mb-6 flex flex-wrap gap-2">'
 $actions = '<a href="' . e(admin_url('/admin/rapoarte/incasari', $filters + ['pdf' => 1])) . '" class="' . e(btn('primary')) . '">' . icon('printer', 18) . 'PDF / Tipăriți</a>'
     . '<a href="' . e(admin_url('/admin/rapoarte/incasari', $filters + ['excel' => 1])) . '" class="' . e(btn('secondary')) . '">' . icon('download', 18) . 'Excel</a>';
 $tile = static fn (string $label, int $value, string $cls = '') => '<div class="' . e(cn('rounded-panou border border-linie bg-suprafata p-4', $cls)) . '"><p class="text-mic text-discret">' . e($label) . '</p><p class="mt-1 font-display text-[1.6rem] leading-tight cifre">' . e(lei($value)) . '</p></div>';
-$tiles = '<div class="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">' . $tile('Total încasat', $total, 'border-2 border-actiune bg-menta-pal');
+$settled = 0;
+foreach (PROC_INSURERS as $k => $_) {
+    $settled += $byMethod[$insurerLabel($k)] ?? 0;
+}
+$tiles = '<div class="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">' . $tile('Total încasat', $total, 'border-2 border-actiune bg-menta-pal');
 foreach (['Numerar', 'Card', 'Transfer (OP)', 'Altă plată'] as $m) {
     $tiles .= $tile($m, $byMethod[$m] ?? 0);
 }
-$tiles .= '</div>';
+$tiles .= $tile('Decontat CAS / Medoc', $settled) . '</div>';
 
-$body = admin_header('Raport încasări: ' . $periodText, $filterText . '. Fiecare rând e o procedură plătită: o plată împărțită pe mai multe proceduri apare pe mai multe rânduri.', $actions)
+$body = admin_header('Raport încasări: ' . $periodText, $filterText . '. Fiecare rând e o procedură plătită: o plată împărțită pe mai multe proceduri apare pe mai multe rânduri. Ce decontează CAS sau Medoc se adaugă în ziua procedurii.', $actions)
     . '<p class="mb-4"><a href="/admin/rapoarte" class="inline-flex min-h-control items-center gap-1 text-link underline underline-offset-4">' . icon('chevron-left', 16) . 'Rapoarte</a></p>'
     . $form . $quick . $tiles . $table . $summary . $plansBox
-    . '<p class="mt-6 text-mic text-discret">Încasările se trec în fișa pacientului → Proceduri și plăți → Încasare (recepția și medicii). Plățile anulate nu intră în raport.</p>';
+    . '<p class="mt-6 text-mic text-discret">Încasările se trec în fișa pacientului → Proceduri și plăți → Încasare (recepția și medicii). Plățile anulate nu intră în raport. Suma decontată de CAS / Medoc (din procedura efectuată) intră în total, la „Decontat CAS” sau „Decontat Medoc”.</p>';
 admin_page('Raport încasări', $body, $user);

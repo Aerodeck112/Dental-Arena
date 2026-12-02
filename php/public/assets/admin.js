@@ -244,8 +244,25 @@
       if (!opt || !opt.value) return;
       var price = document.getElementById(sel.getAttribute("data-pret-in") || "");
       var name = document.getElementById(sel.getAttribute("data-denumire-in") || "");
+      var listPrice = opt.getAttribute("data-pret") || "";
+      // CAS / Medoc (data-decont, in a treatment plan): the list price is what they settle; the
+      // patient pays nothing on top until written. Another service empties what was filled in.
+      var kind = document.querySelector(sel.getAttribute("data-decont-tip") || "#nimic");
+      var amount = document.querySelector(sel.getAttribute("data-decont-suma") || "#nimic");
+      var decont = opt.getAttribute("data-decont") || "";
+      if (kind && amount) {
+        if (!kind.value || kind.getAttribute("data-auto")) {
+          kind.value = decont;
+          kind.setAttribute("data-auto", "1");
+        }
+        if (!amount.value || amount.getAttribute("data-auto")) {
+          amount.value = decont && !/^0*([.,]0*)?$/.test(listPrice) ? listPrice : "";
+          amount.setAttribute("data-auto", "1");
+        }
+        if (decont && kind.value === decont) listPrice = "0";
+      }
       if (price && (!price.value || price.getAttribute("data-auto"))) {
-        price.value = opt.getAttribute("data-pret") || "";
+        price.value = listPrice;
         price.setAttribute("data-auto", "1");
       }
       if (name && (!name.value || name.getAttribute("data-auto"))) {
@@ -255,7 +272,7 @@
       if (price) price.dispatchEvent(new Event("input", { bubbles: true }));
     });
   });
-  Array.prototype.forEach.call(document.querySelectorAll("input"), function (i) {
+  Array.prototype.forEach.call(document.querySelectorAll("input, select"), function (i) {
     i.addEventListener("input", function (e) {
       if (e.isTrusted) i.removeAttribute("data-auto");
     });

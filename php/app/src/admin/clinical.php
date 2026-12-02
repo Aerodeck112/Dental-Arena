@@ -112,17 +112,19 @@ function service_select(string $name, string $label, ?int $value, array $o = [])
         $groups[$s['category']][] = $s;
     }
     $html = '<option value="">' . e($o['empty'] ?? 'Alegeți din lista de prețuri') . '</option>';
+    // With CAS / Medoc fields ('decont' => [kind field id, amount field id]): their services say so.
+    $insurerCats = isset($o['decont']) && function_exists('insurer_categories') ? insurer_categories() : [];
     foreach ($groups as $cat => $list) {
         $html .= '<optgroup label="' . e($cat) . '">';
         foreach ($list as $s) {
             $price = $s['price_min'] !== null ? (int) $s['price_min'] : null;
-            $html .= '<option value="' . (int) $s['id'] . '" data-pret="' . e(lei_input($price)) . '" data-denumire="' . e($s['name']) . '"' . ((int) $s['id'] === $value ? ' selected' : '') . '>'
+            $html .= '<option value="' . (int) $s['id'] . '" data-pret="' . e(lei_input($price)) . '" data-denumire="' . e($s['name']) . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . e($insurerCats[$cat]) . '"' : '') . ((int) $s['id'] === $value ? ' selected' : '') . '>'
                 . e($s['name'] . ($price !== null ? ' · ' . format_amount($price) . ' lei' : '')) . '</option>';
         }
         $html .= '</optgroup>';
     }
     return '<div class="' . e(cn('flex flex-col gap-1.5', $o['class'] ?? '')) . '">' . field_label($id, $label, !empty($o['optional']))
-        . '<span class="relative block"><select id="' . e($id) . '" name="' . e($name) . '" data-serviciu' . (isset($o['target']) ? ' data-pret-in="' . e($o['target']) . '"' : '') . (isset($o['nameTarget']) ? ' data-denumire-in="' . e($o['nameTarget']) . '"' : '')
+        . '<span class="relative block"><select id="' . e($id) . '" name="' . e($name) . '" data-serviciu' . (isset($o['target']) ? ' data-pret-in="' . e($o['target']) . '"' : '') . (isset($o['nameTarget']) ? ' data-denumire-in="' . e($o['nameTarget']) . '"' : '') . (isset($o['decont']) ? ' data-decont-tip="#' . e($o['decont'][0]) . '" data-decont-suma="#' . e($o['decont'][1]) . '"' : '')
         . ' class="' . e(input_classes('h-control cursor-pointer appearance-none pr-11')) . '">' . $html . '</select>'
         . icon('chevron-down', 20, 'pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-discret') . '</span></div>';
 }
