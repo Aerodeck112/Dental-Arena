@@ -265,6 +265,12 @@
         price.value = listPrice;
         price.setAttribute("data-auto", "1");
       }
+      // The service's usual laboratory cost (Servicii și prețuri), until typed by hand.
+      var lab = document.querySelector(sel.getAttribute("data-lab-in") || "#nimic");
+      if (lab && (!lab.value || lab.getAttribute("data-auto"))) {
+        lab.value = opt.getAttribute("data-lab") || "";
+        lab.setAttribute("data-auto", "1");
+      }
       if (name && (!name.value || name.getAttribute("data-auto"))) {
         name.value = opt.getAttribute("data-denumire") || "";
         name.setAttribute("data-auto", "1");
@@ -1053,6 +1059,8 @@
       if (decont) price = "0";
     }
     auto(input, price);
+    // The service's usual laboratory cost (Servicii și prețuri), until typed by hand.
+    auto(document.querySelector(sel.getAttribute("data-lab-in") || "#nimic"), opt.getAttribute("data-lab") || "");
   };
   // A clinic with its own price list (data-liste-clinici): the list shows only its services; the
   // other clinics, the site's. A choice that is not in the list shown is let go.

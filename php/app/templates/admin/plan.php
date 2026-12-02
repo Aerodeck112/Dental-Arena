@@ -219,7 +219,8 @@ if (is_post() && $manage) {
             }
             $lab = 0;
             try {
-                $lab = parse_lei($it['lab']) ?? 0;
+                // Left empty on a new work: the service's usual laboratory cost (Servicii și prețuri).
+                $lab = parse_lei($it['lab']) ?? ($editItem === null ? (int) ($svcRow['lab_cost'] ?? 0) : 0);
             } catch (InvalidArgumentException $e) {
                 $errors['lab'] = 'Costul laboratorului este o sumă în lei, de exemplu 450.';
             }
@@ -424,7 +425,7 @@ if ($manage && plan_open($plan['status'])) {
     $itemForm = admin_section_open($editItem ? 'Modificați lucrarea' : 'Adăugați o lucrare', 'linie-noua', $editItem && !$editable ? 'Planul este acceptat: prețul nu se mai schimbă.' : 'Alegeți din lista de prețuri; prețul se completează singur și îl puteți schimba.')
         . '<form method="post" novalidate class="mt-4 grid gap-4 md:grid-cols-12">' . csrf_field() . '<input type="hidden" name="op" value="linie">' . ($editItem ? '<input type="hidden" name="item_id" value="' . (int) $editItem['id'] . '">' : '')
         . '<div class="md:col-span-12">' . error_summary($errors) . '</div>'
-        . service_select('service_id', 'Serviciul', admin_int($it['service_id']), ['class' => 'md:col-span-6', 'target' => 'field-price', 'nameTarget' => 'field-description', 'empty' => 'Din lista de prețuri', 'decont' => ['field-insurer', 'field-insurer_amount']])
+        . service_select('service_id', 'Serviciul', admin_int($it['service_id']), ['class' => 'md:col-span-6', 'target' => 'field-price', 'nameTarget' => 'field-description', 'empty' => 'Din lista de prețuri', 'decont' => ['field-insurer', 'field-insurer_amount'], 'labTarget' => 'field-lab'])
         . text_field('description', 'Descrierea', ['value' => $it['description'], 'error' => $err('description'), 'class' => 'md:col-span-6'])
         . ($editItem === null ? '<div class="md:col-span-12">' . $toothChart . '</div>' : '')
         . text_field('tooth', $editItem === null ? 'Dintele (dinții)' : 'Dintele', ['value' => $it['tooth'], 'maxlength' => $editItem === null ? 80 : 2, 'optional' => true, 'error' => $err('tooth'), 'class' => 'md:col-span-3', 'hint' => $editItem === null ? 'De exemplu 16 sau 13, 14, 15: câte o lucrare pe dinte.' : null])

@@ -228,8 +228,8 @@ function procedure_price_options(): array
 {
     $out = [];
     $clinic = service_clinic_prices();
-    foreach (db_all('SELECT s.id, s.name, s.price_min, s.public_visible, c.name AS category, c.public_visible AS category_visible FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id') as $s) {
-        $out[$s['category']][(int) $s['id']] = ['name' => $s['name'], 'price' => $s['price_min'] !== null ? (int) $s['price_min'] : null, 'clinics' => $clinic[(int) $s['id']] ?? [],
+    foreach (db_all('SELECT s.id, s.name, s.price_min, s.lab_cost, s.public_visible, c.name AS category, c.public_visible AS category_visible FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id') as $s) {
+        $out[$s['category']][(int) $s['id']] = ['name' => $s['name'], 'price' => $s['price_min'] !== null ? (int) $s['price_min'] : null, 'lab' => (int) ($s['lab_cost'] ?? 0), 'clinics' => $clinic[(int) $s['id']] ?? [],
             'panel_only' => (int) $s['public_visible'] === 0 || (int) $s['category_visible'] === 0];
     }
     return $out;
@@ -280,8 +280,8 @@ function insurer_categories(): array
 function clinic_service_lists(): array
 {
     $out = [];
-    foreach (db_all('SELECT id, location_id, name, price FROM clinic_services WHERE active = 1 ORDER BY name, id') as $r) {
-        $out[(int) $r['location_id']][(int) $r['id']] = ['name' => $r['name'], 'price' => $r['price'] !== null ? (int) $r['price'] : null];
+    foreach (db_all('SELECT id, location_id, name, price, lab_cost FROM clinic_services WHERE active = 1 ORDER BY name, id') as $r) {
+        $out[(int) $r['location_id']][(int) $r['id']] = ['name' => $r['name'], 'price' => $r['price'] !== null ? (int) $r['price'] : null, 'lab' => (int) ($r['lab_cost'] ?? 0)];
     }
     return $out;
 }

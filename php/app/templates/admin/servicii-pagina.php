@@ -60,6 +60,7 @@ if (is_post()) {
         try {
             $min = parse_lei((string) ($r['min'] ?? ''));
             $max = parse_lei((string) ($r['max'] ?? ''));
+            $labCost = parse_lei((string) ($r['lab'] ?? ''));
         } catch (InvalidArgumentException $e) {
             $errors["r{$id}"] = "„{$name}”: " . $e->getMessage();
             continue;
@@ -90,6 +91,8 @@ if (is_post()) {
             'price_min' => $min,
             'price_max' => $max,
             'price_from' => !empty($r['from']) && $min !== null ? 1 : 0,
+            // The usual laboratory cost (panel only): filled in on a procedure or a plan work.
+            'lab_cost' => $labCost !== null && $labCost > 0 ? $labCost : null,
             'unit' => isset(UNIT_LABEL[$unit]) && $unit !== 'ACT' ? $unit : null,
             'public_visible' => !empty($r['visible']) ? 1 : 0,
             'representative' => $id === $repId ? 1 : 0,
@@ -103,9 +106,11 @@ if (is_post()) {
     }
     $newName = trim(post('new_name'));
     $newMin = null;
+    $newLab = null;
     if ($newName !== '') {
         try {
             $newMin = parse_lei(post('new_min'));
+            $newLab = parse_lei(post('new_lab'));
         } catch (InvalidArgumentException $e) {
             $errors['new'] = 'Serviciul nou: ' . $e->getMessage();
         }
@@ -121,7 +126,7 @@ if (is_post()) {
         $errors['cat_name'] = 'Există deja un serviciu cu acest nume.';
     }
     if ($errors === []) {
-        db_tx(static function () use ($updates, $clinicPrices, $catId, $newName, $newMin, $summary, $op, $cat, $page): void {
+        db_tx(static function () use ($updates, $clinicPrices, $catId, $newName, $newMin, $newLab, $summary, $op, $cat, $page): void {
             foreach ($updates as $id => $u) {
                 db_update('services', $u, 'id = :id AND category_id = :c', ['id' => $id, 'c' => $catId]);
                 foreach ($clinicPrices[$id] ?? [] as $lid => $price) {
@@ -140,6 +145,7 @@ if (is_post()) {
                     'code' => null,
                     'name' => mb_substr($newName, 0, 190),
                     'price_min' => $newMin,
+                    'lab_cost' => $newLab !== null && $newLab > 0 ? $newLab : null,
                     'price_max' => null,
                     'price_from' => 0,
                     'unit' => null,
@@ -200,15 +206,16 @@ foreach ($rows as $i => $s) {
         $units .= '<option value="' . e($k) . '"' . ($val('unit', $s['unit'] ?? '') === (string) $k ? ' selected' : '') . '>' . e($l) . '</option>';
     }
     $preview = format_lei($s['price_min'] === null ? null : (int) $s['price_min'], (bool) $s['price_from'], $s['price_max'] === null ? null : (int) $s['price_max'], $s['unit']);
-    $rowsHtml .= '<li id="field-r' . $id . '" tabindex="-1" class="grid gap-3 border-t border-linie py-4 first:border-t-0 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">'
-        . '<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem_8rem]">'
+    $rowsHtml .= '<li id="field-r' . $id . '" tabindex="-1" class="grid gap-3 border-t border-linie py-4 first:border-t-0">'
+        . '<div class="grid gap-3 sm:grid-cols-2 md:grid-cols-[minmax(12rem,1fr)_5rem_7rem_7rem_7rem_8rem]">'
         . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Serviciul</span><input name="r[' . $id . '][name]" value="' . e($val('name', $s['name'])) . '" maxlength="190" class="' . $cell . ' h-control"' . $bad . '></label>'
-        . '<label class="flex items-center gap-2 sm:mt-6"><input type="checkbox" name="r[' . $id . '][from]" value="1"' . ($chk('from', (bool) $s['price_from']) ? ' checked' : '') . ' class="size-5 accent-actiune">de la</label>'
+        . '<label class="flex items-center gap-2 md:mt-6"><input type="checkbox" name="r[' . $id . '][from]" value="1"' . ($chk('from', (bool) $s['price_from']) ? ' checked' : '') . ' class="size-5 accent-actiune">de la</label>'
         . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Preț (lei)</span><input name="r[' . $id . '][min]" value="' . e($val('min', lei_input($s['price_min'] === null ? null : (int) $s['price_min']))) . '" inputmode="decimal" placeholder="la telefon" class="' . $cell . ' h-control cifre"' . $bad . '></label>'
         . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Al doilea preț</span><input name="r[' . $id . '][max]" value="' . e($val('max', lei_input($s['price_max'] === null ? null : (int) $s['price_max']))) . '" inputmode="decimal" placeholder="opțional" class="' . $cell . ' h-control cifre"></label>'
+        . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Laborator (lei)</span><input name="r[' . $id . '][lab]" value="' . e($val('lab', lei_input($s['lab_cost'] === null ? null : (int) $s['lab_cost']))) . '" inputmode="decimal" placeholder="fără" title="Costul obișnuit al laboratorului: se completează la procedură și în plan; nu apare pe site" class="' . $cell . ' h-control cifre"></label>'
         . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Unitate</span><select name="r[' . $id . '][unit]" class="' . $cell . ' h-control">' . $units . '</select></label>'
         . '</div>'
-        . '<div class="flex flex-wrap items-center gap-x-4 gap-y-2 lg:mt-6">'
+        . '<div class="flex flex-wrap items-center gap-x-4 gap-y-2">'
         . '<label class="flex items-center gap-2"><input type="checkbox" name="r[' . $id . '][visible]" value="1"' . ($chk('visible', (bool) $s['public_visible']) ? ' checked' : '') . ' class="size-5 accent-actiune">pe site</label>'
         . '<label class="flex items-center gap-2" title="Prețul arătat ca exemplu pe prima pagină și în capul paginii serviciului"><input type="radio" name="representative" value="' . $id . '"' . ((int) $s['representative'] === 1 ? ' checked' : '') . ' class="size-5 accent-actiune">exemplu</label>'
         . '<span class="flex gap-1">'
@@ -216,7 +223,7 @@ foreach ($rows as $i => $s) {
         . ($i < $count - 1 ? '<button type="submit" name="op" value="jos:' . $id . '" class="' . e(btn('secondary', 's', 'px-2')) . '" aria-label="Mutați mai jos: ' . e($s['name']) . '">' . icon('chevron-down', 16) . '</button>' : '')
         . '<button type="submit" name="op" value="sterge:' . $id . '" data-confirma="Ștergeți „' . e($s['name']) . '” din listă?" class="' . e(btn('danger', 's', 'px-2')) . '" aria-label="Ștergeți: ' . e($s['name']) . '">' . icon('trash-2', 16) . '</button>'
         . '</span></div>'
-        . '<div class="flex flex-wrap items-end gap-x-4 gap-y-3 lg:col-span-2">'
+        . '<div class="flex flex-wrap items-end gap-x-4 gap-y-3">'
         . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Durează</span><select name="r[' . $id . '][minutes]" class="' . $cell . ' h-control w-auto">' . $minuteOptions($val('minutes', $s['duration_minutes'] ?? 30)) . '</select></label>'
         . '<details class="min-w-0 flex-1"' . ($chk('online', (bool) ($s['bookable_online'] ?? 0)) ? ' open' : '') . '><summary class="flex min-h-control cursor-pointer items-center gap-2 text-corp">' . icon('calendar', 18) . 'Programare online' . ((int) ($s['bookable_online'] ?? 0) === 1 ? ': <span class="font-semibold">„' . e((string) $s['online_label']) . '”</span>' : '') . '</summary>'
         . '<div class="mt-2 grid gap-3 rounded-panou border border-linie p-3 sm:grid-cols-2">'
@@ -225,23 +232,24 @@ foreach ($rows as $i => $s) {
         . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Explicație scurtă (opțional)</span><input name="r[' . $id . '][online_hint]" value="' . e($val('online_hint', $s['online_hint'] ?? '')) . '" maxlength="190" class="' . $cell . ' h-control"></label>'
         . '<label class="flex items-center gap-2 sm:col-span-2"><input type="checkbox" name="r[' . $id . '][urgent]" value="1"' . ($chk('urgent', (bool) ($s['urgent'] ?? 0)) ? ' checked' : '') . ' class="size-5 accent-actiune">Urgență (apare al doilea, evidențiat)</label>'
         . '</div></details></div>'
-        . '<div class="flex flex-wrap items-end gap-3 rounded-control bg-fundal p-3 lg:col-span-2"><span class="w-full text-mic font-medium text-discret">Preț aprobat în clinică (în panou, la proceduri; nu apare pe site)</span>'
+        . '<div class="flex flex-wrap items-end gap-3 rounded-control bg-fundal p-3"><span class="w-full text-mic font-medium text-discret">Preț aprobat în clinică (în panou, la proceduri; nu apare pe site)</span>'
         . implode('', array_map(static fn ($lid, $lname) => '<label class="flex w-36 flex-col gap-1"><span class="text-mic text-discret">' . e($lname) . ' (lei)</span><input name="r[' . $id . '][clinic][' . $lid . ']" value="' . e($in !== null ? (string) ($in['clinic'][$lid] ?? '') : lei_input(isset($clinicNow[$id][$lid]) ? (int) $clinicNow[$id][$lid] : null)) . '" inputmode="decimal" placeholder="' . e($s['price_min'] !== null ? lei_input((int) $s['price_min']) . ' (site)' : 'ca pe site') . '" class="' . $cell . ' h-control cifre"></label>', array_keys(admin_clinic_names()), admin_clinic_names()))
         . '</div>'
-        . '<p class="text-mic text-discret lg:col-span-2">Pe site: <span class="font-semibold text-cerneala cifre">' . e($preview) . '</span>' . ((int) $s['public_visible'] === 0 ? ' · ascuns' : '') . '</p>'
+        . '<p class="text-mic text-discret">Pe site: <span class="font-semibold text-cerneala cifre">' . e($preview) . '</span>' . ((int) $s['public_visible'] === 0 ? ' · ascuns' : '') . '</p>'
         . '</li>';
 }
 
 $body = '<p class="mb-4"><a href="/admin/servicii" class="inline-flex min-h-control items-center gap-1 text-link underline underline-offset-4">' . icon('chevron-left', 18) . 'Toate serviciile</a></p>'
-    . admin_header($cat['name'], 'Lăsați prețul gol pentru „Prețul îl aflați la telefon”. Bifați „de la” pentru „de la 200 lei”; al doilea preț face „900 / 1.100 lei”.', '<a href="/' . e($cat['slug']) . '" target="_blank" rel="noopener" class="' . e(btn('secondary')) . '">' . icon('external-link', 18) . 'Pagina de pe site</a>')
+    . admin_header($cat['name'], 'Lăsați prețul gol pentru „Prețul îl aflați la telefon”. Bifați „de la” pentru „de la 200 lei”; al doilea preț face „900 / 1.100 lei”. „Laborator” e costul obișnuit al laboratorului: se completează singur la procedură și în plan (se poate schimba acolo) și nu apare pe site.', '<a href="/' . e($cat['slug']) . '" target="_blank" rel="noopener" class="' . e(btn('secondary')) . '">' . icon('external-link', 18) . 'Pagina de pe site</a>')
     . '<form method="post" novalidate class="flex flex-col gap-8">' . csrf_field()
     . error_summary(array_map(static fn ($m) => $m, $errors), 'Prețurile nu au fost salvate')
     . admin_section_open('Prețurile', 'preturi', count($rows) . ' rânduri, în ordinea de pe site.')
     . '<ul class="mt-2">' . ($rowsHtml !== '' ? $rowsHtml : '<li class="py-4 text-discret">Niciun preț încă.</li>') . '</ul></section>'
     . admin_section_open('Adăugați un preț (sub-serviciu)', 'nou', 'De exemplu „Obturație compozit”. După ce salvați, îi puteți pune unitatea, durata și programarea online.')
-    . '<div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">'
+    . '<div class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]">'
     . text_field('new_name', 'Numele serviciului', ['value' => post('new_name'), 'maxlength' => 190, 'id' => 'field-new'])
     . text_field('new_min', 'Preț (lei)', ['value' => post('new_min'), 'inputmode' => 'decimal', 'hint' => 'Gol = la telefon'])
+    . text_field('new_lab', 'Laborator (lei)', ['value' => post('new_lab'), 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Costul laboratorului, dacă are'])
     . '</div></section>'
     . admin_section_open('Pagina pe site', 'descriere', 'Numele și textele serviciului. Adresa paginii rămâne /' . $cat['slug'] . '.')
     . '<div class="mt-4 flex flex-col gap-5">'

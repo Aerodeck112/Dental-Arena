@@ -57,7 +57,7 @@ if (is_post() && $writable) {
         $service = null;
         if (preg_match('/^c(\d+)$/', $v['service_id'], $cm)) {
             $cs = db_one('SELECT * FROM clinic_services WHERE id = ?', [(int) $cm[1]]);
-            $service = $cs !== null ? ['id' => null, 'name' => $cs['name'], 'price_min' => $cs['price']] : null;
+            $service = $cs !== null ? ['id' => null, 'name' => $cs['name'], 'price_min' => $cs['price'], 'lab_cost' => $cs['lab_cost']] : null;
         } elseif ($v['service_id'] !== '') {
             $service = db_one('SELECT * FROM services WHERE id = ?', [(int) $v['service_id']]);
         }
@@ -97,7 +97,8 @@ if (is_post() && $writable) {
         $insurer = isset(PROC_INSURERS[$v['insurer']]) ? $v['insurer'] : null;
         try {
             $price = parse_lei($v['price']) ?? ($service && $service['price_min'] !== null ? (int) $service['price_min'] : null);
-            $lab = parse_lei($v['lab']) ?? 0;
+            // Left empty on a new procedure: the service's usual laboratory cost (Servicii și prețuri).
+            $lab = parse_lei($v['lab']) ?? ($op === 'adauga' ? (int) ($service['lab_cost'] ?? 0) : 0);
         } catch (InvalidArgumentException $e) {
             $errors['price'] = $e->getMessage();
             $price = $lab = 0;
@@ -319,7 +320,7 @@ $opts = static function (string $selected) use ($priceList, $priceClinic, $clini
     foreach ($clinicLists as $lid => $items) {
         $out .= '<optgroup label="' . e('Lista ' . ($names[$lid] ?? '')) . '" data-clinica="' . (int) $lid . '">';
         foreach ($items as $cid => $c) {
-            $out .= '<option value="c' . $cid . '" data-clinica="' . (int) $lid . '" data-pret="' . e($c['price'] !== null ? lei_input($c['price']) : '') . '"' . ("c{$cid}" === $selected ? ' selected' : '') . '>'
+            $out .= '<option value="c' . $cid . '" data-clinica="' . (int) $lid . '" data-pret="' . e($c['price'] !== null ? lei_input($c['price']) : '') . '"' . ($c['lab'] > 0 ? ' data-lab="' . e(lei_input($c['lab'])) . '"' : '') . ("c{$cid}" === $selected ? ' selected' : '') . '>'
                 . e($c['name'] . ($c['price'] !== null ? ' · ' . lei($c['price']) : '')) . '</option>';
         }
         $out .= '</optgroup>';
@@ -328,7 +329,7 @@ $opts = static function (string $selected) use ($priceList, $priceClinic, $clini
         $out .= '<optgroup label="' . e($cat . (isset($panelLists[$cat]) ? ' (prețuri doar în panou)' : '')) . '"' . (isset($panelLists[$cat]) ? ' data-mereu' : '') . '>';
         foreach ($items as $sid => $s) {
             $shown = $s['clinics'][$priceClinic] ?? $s['price'];
-            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '')
+            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . ($s['lab'] > 0 ? ' data-lab="' . e(lei_input($s['lab'])) . '"' : '') . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '')
                 . implode('', array_map(static fn ($lid, $pr) => ' data-pret-' . (int) $lid . '="' . e(lei_input((int) $pr)) . '"', array_keys($s['clinics']), $s['clinics']))
                 . ((string) $sid === $selected ? ' selected' : '') . '>' . e($s['name'] . ($shown !== null ? ' · ' . lei((int) $shown) : '')) . '</option>';
         }
@@ -366,7 +367,7 @@ $procForm = static function (array $v, string $op, ?int $id) use ($labOptions, $
         . '<input type="hidden" name="op" value="' . $op . '">' . ($id !== null ? '<input type="hidden" name="id" value="' . $id . '">' : '')
         . '<input type="hidden" name="appointment_id" value="' . e($v['appointment_id']) . '">'
         . '<div class="flex flex-col gap-1.5"><label for="field-service_id' . $sid . '" class="text-control font-medium">Procedura</label>'
-        . '<select id="field-service_id' . $sid . '" name="service_id" data-pret-sursa="#field-price' . $sid . '" data-decont-tip="#field-insurer' . $sid . '" data-decont-suma="#field-insurer_amount' . $sid . '" data-pret-clinica="#field-location_id' . $sid . '" data-liste-clinici="' . e(implode(',', array_keys($clinicLists))) . '" class="' . e(input_classes('h-control')) . '">' . $opts($v['service_id']) . '</select>'
+        . '<select id="field-service_id' . $sid . '" name="service_id" data-pret-sursa="#field-price' . $sid . '" data-lab-in="#field-lab' . $sid . '" data-decont-tip="#field-insurer' . $sid . '" data-decont-suma="#field-insurer_amount' . $sid . '" data-pret-clinica="#field-location_id' . $sid . '" data-liste-clinici="' . e(implode(',', array_keys($clinicLists))) . '" class="' . e(input_classes('h-control')) . '">' . $opts($v['service_id']) . '</select>'
         . field_error("field-service_id{$sid}-error", $id === null ? $err('service_id') : null) . '</div>'
         . text_field('name', 'Sau scrieți procedura', ['id' => "field-name{$sid}", 'value' => $v['name'], 'optional' => true, 'maxlength' => 255, 'hint' => 'Doar dacă nu e în listă (sau ca s-o numiți altfel).'])
         . ($id === null ? $toothChart : '')

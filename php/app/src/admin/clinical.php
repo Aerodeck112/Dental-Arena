@@ -100,7 +100,7 @@ function item_status_chip(string $s): string
 function service_catalog(): array
 {
     static $rows = null;
-    return $rows ??= db_all('SELECT s.id, s.name, s.code, s.price_min, s.price_max, s.unit, c.name AS category FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id');
+    return $rows ??= db_all('SELECT s.id, s.name, s.code, s.price_min, s.price_max, s.unit, s.lab_cost, c.name AS category FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id');
 }
 
 /** A <select> of services with <optgroup> per category; each option carries its price (data-pret). */
@@ -118,13 +118,13 @@ function service_select(string $name, string $label, ?int $value, array $o = [])
         $html .= '<optgroup label="' . e($cat) . '">';
         foreach ($list as $s) {
             $price = $s['price_min'] !== null ? (int) $s['price_min'] : null;
-            $html .= '<option value="' . (int) $s['id'] . '" data-pret="' . e(lei_input($price)) . '" data-denumire="' . e($s['name']) . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . e($insurerCats[$cat]) . '"' : '') . ((int) $s['id'] === $value ? ' selected' : '') . '>'
+            $html .= '<option value="' . (int) $s['id'] . '" data-pret="' . e(lei_input($price)) . '" data-denumire="' . e($s['name']) . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . e($insurerCats[$cat]) . '"' : '') . ((int) ($s['lab_cost'] ?? 0) > 0 ? ' data-lab="' . e(lei_input((int) $s['lab_cost'])) . '"' : '') . ((int) $s['id'] === $value ? ' selected' : '') . '>'
                 . e($s['name'] . ($price !== null ? ' · ' . format_amount($price) . ' lei' : '')) . '</option>';
         }
         $html .= '</optgroup>';
     }
     return '<div class="' . e(cn('flex flex-col gap-1.5', $o['class'] ?? '')) . '">' . field_label($id, $label, !empty($o['optional']))
-        . '<span class="relative block"><select id="' . e($id) . '" name="' . e($name) . '" data-serviciu' . (isset($o['target']) ? ' data-pret-in="' . e($o['target']) . '"' : '') . (isset($o['nameTarget']) ? ' data-denumire-in="' . e($o['nameTarget']) . '"' : '') . (isset($o['decont']) ? ' data-decont-tip="#' . e($o['decont'][0]) . '" data-decont-suma="#' . e($o['decont'][1]) . '"' : '')
+        . '<span class="relative block"><select id="' . e($id) . '" name="' . e($name) . '" data-serviciu' . (isset($o['target']) ? ' data-pret-in="' . e($o['target']) . '"' : '') . (isset($o['nameTarget']) ? ' data-denumire-in="' . e($o['nameTarget']) . '"' : '') . (isset($o['labTarget']) ? ' data-lab-in="#' . e($o['labTarget']) . '"' : '') . (isset($o['decont']) ? ' data-decont-tip="#' . e($o['decont'][0]) . '" data-decont-suma="#' . e($o['decont'][1]) . '"' : '')
         . ' class="' . e(input_classes('h-control cursor-pointer appearance-none pr-11')) . '">' . $html . '</select>'
         . icon('chevron-down', 20, 'pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-discret') . '</span></div>';
 }
