@@ -17,6 +17,12 @@ if ($k === null || !hash_equals((string) ($k['public_token'] ?? ''), $m[2])) {
         page_meta(['title' => 'Plic de sterilizare', 'description' => 'Plicul nu a fost găsit.', 'path' => '/plic', 'noindex' => true]));
     exit;
 }
+// Someone signed in to the panel who scans an unused label (with the phone's Camera app) goes to the
+// pouch in the panel, to note it on the patient.
+$staff = current_user();
+if ($staff !== null && $k['patient_id'] === null && $k['expires_on'] >= date('Y-m-d') && in_array((int) $k['location_id'], allowed_location_ids($staff), true)) {
+    redirect('/admin/sterilizare/plic/' . $k['code']);
+}
 $clinic = db_one('SELECT short_name, phone FROM locations WHERE id = ?', [(int) $k['location_id']]);
 $expired = $k['expires_on'] < date('Y-m-d');
 $state = match (true) {
@@ -25,7 +31,6 @@ $state = match (true) {
     default => ['bg-menta-pal text-actiune', 'check', 'Steril, valabil până pe ' . format_date($k['expires_on']) . '.'],
 };
 $row = static fn (string $l, string $v) => '<div class="flex justify-between gap-4 border-t border-linie py-2 first:border-t-0"><dt class="text-discret">' . e($l) . '</dt><dd class="text-right font-medium">' . e($v) . '</dd></div>';
-$staff = current_user();
 $body = '<div class="' . CONTAINER . ' py-sectiune"><div class="mx-auto max-w-[44rem]">'
     . '<p class="text-mic font-semibold uppercase tracking-wide text-discret">Sterilizare · Dental Arena ' . e((string) ($clinic['short_name'] ?? '')) . '</p>'
     . '<h1 class="mt-2 font-display text-h1">' . e($k['content']) . '</h1>'

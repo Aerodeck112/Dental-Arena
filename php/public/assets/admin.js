@@ -727,6 +727,161 @@
     }, 4000);
   }
 
+  // „Sterilizare” of a patient: „Scanați eticheta” reads the QR on the pouches' labels with the camera
+  // (the browser's own code reader, BarcodeDetector: Android, Chrome) and notes each pouch on the
+  // patient as soon as it is read, one after the other. Where the browser has no reader (iPhone),
+  // the dialog says how to scan with the Camera app instead.
+  var scanOpen = document.querySelector("[data-scaner-deschide]");
+  var scanDlg = document.querySelector("[data-scaner]");
+  if (scanOpen && scanDlg && scanDlg.showModal && window.fetch) {
+    var scanUrl = scanOpen.getAttribute("data-scaner-url");
+    var scanCsrf = scanOpen.getAttribute("data-scaner-csrf");
+    var video = scanDlg.querySelector("[data-scaner-video]");
+    var frame = scanDlg.querySelector("[data-scaner-cadru]");
+    var status = scanDlg.querySelector("[data-scaner-stare]");
+    var without = scanDlg.querySelector("[data-scaner-fara]");
+    var list = scanDlg.querySelector("[data-scaner-lista]");
+    var stream = null;
+    var detector = null;
+    var timer = null;
+    var busy = false;
+    var seen = {};
+    var added = 0;
+    var say = function (t) { status.textContent = t; };
+    var stopCamera = function () {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null;
+      video.srcObject = null;
+    };
+    var noReader = function (msg) {
+      stopCamera();
+      frame.hidden = true;
+      without.hidden = false;
+      say(msg);
+    };
+    var signal = function (ok) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(ok ? 80 : [60, 60, 60]);
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        var ctx = new Ctx();
+        var o = ctx.createOscillator();
+        var g = ctx.createGain();
+        o.frequency.value = ok ? 1320 : 330;
+        g.gain.value = 0.08;
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start();
+        o.stop(ctx.currentTime + (ok ? 0.12 : 0.3));
+        o.onended = function () { ctx.close(); };
+      } catch (e) {}
+    };
+    var note = function (ok, msg) {
+      var li = document.createElement("li");
+      li.className = ok ? "rounded-panou bg-menta-pal p-3 text-cerneala" : "rounded-panou bg-carmin-pal p-3 font-semibold text-carmin";
+      li.textContent = msg;
+      list.insertBefore(li, list.firstChild);
+    };
+    var send = function (text) {
+      var m = /[A-Z]\d{2}-\d{4}-\d{2}/.exec(String(text).toUpperCase());
+      if (!m) {
+        say("Codul citit nu e de pe o etichetă de sterilizare.");
+        return Promise.resolve();
+      }
+      var code = m[0];
+      // A label held in front of the camera is read many times a second: once is enough.
+      if (seen[code]) return Promise.resolve();
+      seen[code] = true;
+      say("Trec plicul " + code + "…");
+      var fd = new FormData();
+      [["_csrf", scanCsrf], ["op", "plic"], ["cod", code], ["format", "json"]].forEach(function (x) { fd.append(x[0], x[1]); });
+      return fetch(scanUrl, { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          note(d.ok, d.msg);
+          signal(d.ok);
+          if (d.ok) added++;
+          say(d.ok ? "Scanați următorul plic sau apăsați Gata." : "Plicul nu s-a trecut. Scanați următorul sau apăsați Gata.");
+        })
+        .catch(function () {
+          delete seen[code];
+          say("Plicul " + code + " nu s-a putut trimite. Verificați internetul; scanați-l din nou.");
+        });
+    };
+    var tick = function () {
+      if (!stream) return;
+      if (busy || video.readyState < 2) {
+        timer = setTimeout(tick, 200);
+        return;
+      }
+      busy = true;
+      detector.detect(video)
+        .then(function (codes) {
+          var p = Promise.resolve();
+          codes.forEach(function (c) { p = p.then(function () { return send(c.rawValue); }); });
+          return p;
+        })
+        .catch(function () {})
+        .then(function () {
+          busy = false;
+          if (stream) timer = setTimeout(tick, 250);
+        });
+    };
+    var startCamera = function () {
+      frame.hidden = false;
+      without.hidden = true;
+      say("Pornesc camera…");
+      if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        noReader("Acest browser nu poate citi codurile QR cu camera.");
+        return;
+      }
+      window.BarcodeDetector.getSupportedFormats()
+        .then(function (formats) {
+          if (formats.indexOf("qr_code") === -1) throw new Error("fara-qr");
+          detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+          return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        })
+        .then(function (s) {
+          if (!scanDlg.open) {
+            s.getTracks().forEach(function (t) { t.stop(); });
+            return;
+          }
+          stream = s;
+          video.srcObject = s;
+          return video.play().then(function () {
+            say("Țineți eticheta în fața camerei.");
+            tick();
+          });
+        })
+        .catch(function (err) {
+          var name = err && err.name;
+          if (name === "NotAllowedError" || name === "SecurityError") {
+            stopCamera();
+            frame.hidden = true;
+            say("Camera nu are voie pe acest site. Permiteți camera din setările browserului (iconița de lângă adresă) și apăsați din nou „Scanați eticheta”.");
+          } else if (name === "NotFoundError" || name === "OverconstrainedError") {
+            noReader("Nu găsesc nicio cameră pe acest dispozitiv.");
+          } else {
+            noReader(err && err.message === "fara-qr" ? "Acest browser nu poate citi codurile QR cu camera." : "Camera nu a pornit.");
+          }
+        });
+    };
+    scanOpen.addEventListener("click", function () {
+      seen = {};
+      list.innerHTML = "";
+      scanDlg.showModal();
+      startCamera();
+    });
+    scanDlg.querySelector("[data-scaner-gata]").addEventListener("click", function () { scanDlg.close(); });
+    scanDlg.addEventListener("close", function () {
+      stopCamera();
+      // The pouches noted show in the list of the page.
+      if (added) location.reload();
+    });
+  }
+
   // Calendar: a click on an appointment opens a small menu to mark it at once (confirmed, arrived,
   // did not come…) or open it. A click that ends a drag does not open it (the drag stops it).
   var apptMenu = document.querySelector("[data-meniu-programare]");
