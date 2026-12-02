@@ -373,17 +373,18 @@ $procForm = static function (array $v, string $op, ?int $id) use ($labOptions, $
         . '<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">'
         . text_field('performed_on', 'Data', ['id' => "field-performed_on{$sid}", 'type' => 'date', 'value' => $v['performed_on'], 'max' => date('Y-m-d'), 'error' => $id === null ? $err('performed_on') : null])
         . text_field('tooth', 'Dintele (dinții)', ['id' => "field-tooth{$sid}", 'value' => $v['tooth'], 'optional' => true, 'maxlength' => 80, 'hint' => $id === null ? 'De exemplu 16 sau 13, 14, 15 (câte un rând pe dinte).' : null, 'error' => $id === null ? $err('tooth') : null])
+        . select_field('doctor_id', 'Medicul', $docOptions, ['id' => "field-doctor_id{$sid}", 'value' => $v['doctor_id'], 'error' => $id === null ? $err('doctor_id') : null])
+        . select_field('location_id', 'Clinica', $locOptions, ['id' => "field-location_id{$sid}", 'value' => $v['location_id'], 'error' => $id === null ? $err('location_id') : null])
         . text_field('price', 'Prețul (lei)', ['id' => "field-price{$sid}", 'value' => $v['price'], 'inputmode' => 'decimal', 'error' => $id === null ? $err('price') : null, 'hint' => 'Cât plătește pacientul; la CAS / Medoc doar suma în plus (0 dacă nimic).', 'attrs' => ['data-pret-tinta' => '']])
         . text_field('discount', 'Reducere (%)', ['id' => "field-discount{$sid}", 'value' => $v['discount'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $id === null ? $err('discount') : null])
+        // Next to the price, the laboratory of the work (protetică, implantologie): its cost, and which
+        // laboratory, from the list or a new one, added to the list.
+        . text_field('lab', 'Laborator (lei)', ['id' => "field-lab{$sid}", 'value' => $v['lab'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Costul laboratorului; se scade din preț la Încasări medici.'])
+        . '<div class="flex flex-col gap-1.5">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + $labOptions + ['nou' => '+ Laborator nou…'], ['id' => "field-lab_id{$sid}", 'value' => $v['lab_id'], 'optional' => true])
+        . '<input name="lab_new" value="' . e($v['lab_new']) . '" maxlength="80" placeholder="Numele laboratorului nou" aria-label="Numele laboratorului nou" data-arata-cand="#field-lab_id' . $sid . '=nou"' . ($v['lab_id'] === 'nou' ? '' : ' hidden') . ' class="' . e(input_classes('h-control')) . '"></div>'
         // CAS / Medoc: who pays the rest and how much (filled in from their list).
         . select_field('insurer', 'Decontat prin', ['' => '— (fără decont)'] + PROC_INSURERS, ['id' => "field-insurer{$sid}", 'value' => $v['insurer'], 'optional' => true])
         . text_field('insurer_amount', 'Suma decontată (lei)', ['id' => "field-insurer_amount{$sid}", 'value' => $v['insurer_amount'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Cât plătește CAS / Medoc pentru procedură.', 'error' => $id === null ? $err('insurer_amount') : null])
-        . select_field('doctor_id', 'Medicul', $docOptions, ['id' => "field-doctor_id{$sid}", 'value' => $v['doctor_id'], 'error' => $id === null ? $err('doctor_id') : null])
-        . select_field('location_id', 'Clinica', $locOptions, ['id' => "field-location_id{$sid}", 'value' => $v['location_id'], 'error' => $id === null ? $err('location_id') : null])
-        . text_field('lab', 'Laborator (lei)', ['id' => "field-lab{$sid}", 'value' => $v['lab'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Costul lucrării de laborator, dacă e.'])
-        // The laboratory (protetică, implantologie): from the list, or a new one, added to the list.
-        . '<div class="flex flex-col gap-1.5">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + $labOptions + ['nou' => '+ Laborator nou…'], ['id' => "field-lab_id{$sid}", 'value' => $v['lab_id'], 'optional' => true])
-        . '<input name="lab_new" value="' . e($v['lab_new']) . '" maxlength="80" placeholder="Numele laboratorului nou" aria-label="Numele laboratorului nou" data-arata-cand="#field-lab_id' . $sid . '=nou"' . ($v['lab_id'] === 'nou' ? '' : ' hidden') . ' class="' . e(input_classes('h-control')) . '"></div>'
         . '<div class="flex items-end pb-2">' . checkbox_field('done', 'Procedura e efectuată', ['id' => "field-done{$sid}", 'checked' => $v['done'] === '1']) . '</div>'
         . ($id === null ? $ledgerPick : '')
         . '</div>'

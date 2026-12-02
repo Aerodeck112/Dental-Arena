@@ -39,6 +39,9 @@ $it = [
     'quantity' => (string) ($editItem['quantity'] ?? '1'),
     'price' => $editItem ? lei_input((int) $editItem['unit_price']) : '',
     'discount' => $editItem && (int) $editItem['discount'] > 0 ? lei_input((int) $editItem['discount']) : '',
+    'lab' => $editItem && (int) ($editItem['lab_cost'] ?? 0) > 0 ? lei_input((int) $editItem['lab_cost']) : '',
+    'lab_id' => (string) ($editItem['lab_id'] ?? ''),
+    'lab_new' => '',
 ];
 
 // The clinic of the works put in the patient's file: the plan's, else the user's, else the first allowed.
@@ -195,11 +198,19 @@ if (is_post() && $manage) {
             if ($price === null && !isset($errors['price'])) {
                 $errors['price'] = 'Scrieți prețul.';
             }
+            $lab = 0;
+            try {
+                $lab = parse_lei($it['lab']) ?? 0;
+            } catch (InvalidArgumentException $e) {
+                $errors['lab'] = 'Costul laboratorului este o sumă în lei, de exemplu 450.';
+            }
             if (!isset($errors['price']) && $disc > $qty * $price) {
                 $errors['discount'] = 'Reducerea nu poate depăși valoarea lucrării.';
             }
             if ($errors === []) {
-                $row = ['service_id' => $svcRow ? (int) $svcRow['id'] : null, 'doctor_id' => $itemDoctor, 'tooth' => $tooth, 'description' => mb_substr($it['description'], 0, 255), 'phase' => $phase];
+                // The laboratory is the clinic's cost, not the patient's price: it can change at any time.
+                $labId = lab_resolve($it['lab_id'], $it['lab_new']);
+                $row = ['service_id' => $svcRow ? (int) $svcRow['id'] : null, 'doctor_id' => $itemDoctor, 'tooth' => $tooth, 'description' => mb_substr($it['description'], 0, 255), 'phase' => $phase, 'lab_cost' => (int) $lab, 'lab_id' => $labId];
                 if ($editItem === null || plan_prices_editable($plan['status'])) {
                     $row += ['quantity' => $qty, 'unit_price' => $price, 'discount' => $disc];
                 }
@@ -208,6 +219,10 @@ if (is_post() && $manage) {
                     // Already in the file and not done: the doctor, the tooth and the name follow.
                     db_run('UPDATE procedures SET doctor_id = COALESCE(?, doctor_id), tooth = ?, name = ?, updated_at = ? WHERE plan_item_id = ? AND done = 0',
                         [$itemDoctor, $tooth !== null ? (string) $tooth : null, mb_substr($row['description'] . ((int) ($row['quantity'] ?? $editItem['quantity']) > 1 ? ' × ' . (int) ($row['quantity'] ?? $editItem['quantity']) : ''), 0, 255), now_sql(), (int) $editItem['id']]);
+                    // The laboratory, when it was changed here: on the work in the file too, done or not.
+                    if ((int) $lab !== (int) ($editItem['lab_cost'] ?? 0) || $labId !== ($editItem['lab_id'] !== null ? (int) $editItem['lab_id'] : null)) {
+                        db_run('UPDATE procedures SET lab_cost = ?, lab_id = ?, updated_at = ? WHERE plan_item_id = ?', [(int) $lab, $labId, now_sql(), (int) $editItem['id']]);
+                    }
                 } else {
                     $order = (int) db_value('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM treatment_plan_items WHERE plan_id = ?', [$plan['id']]);
                     foreach ($teeth !== [] ? $teeth : [null] as $x) {
@@ -314,6 +329,7 @@ $editable = plan_prices_editable($plan['status']);
 // The lines, by phase.
 $th = 'px-3 py-2 text-left text-mic font-semibold text-discret';
 $byPhase = [];
+$labNames = array_column(db_all('SELECT id, name FROM labs'), 'name', 'id');
 foreach ($items as $i) {
     $byPhase[(int) $i['phase']][] = $i;
 }
@@ -349,7 +365,8 @@ foreach ($byPhase as $phase => $list) {
             . ($i['performed_at'] ? '<span class="block text-mic text-discret">Efectuat ' . e(format_date($i['performed_at'])) . ($i['performed_by'] ? ', ' . e($docs[(int) $i['performed_by']] ?? '') : '') . '</span>' : '')
             . ($isInvoiced ? '<span class="block text-mic font-medium text-actiune">Facturat</span>' : '')
             . (isset($inFile[$iid]) ? '<a href="/admin/pacienti/' . $pid . '/proceduri#proc-' . (int) $inFile[$iid]['id'] . '" class="mt-1 inline-flex items-center gap-1 text-mic text-link underline underline-offset-4">În fișă: ' . e(mb_strtolower(strip_tags(procedure_state_chip($inFile[$iid])))) . ((int) $inFile[$iid]['paid'] > 0 ? ', plătit ' . e(lei((int) $inFile[$iid]['paid'])) : '') . '</a>' : '') . '</td>'
-            . '<td class="cifre whitespace-nowrap px-3 py-2 text-right">' . ((int) $i['quantity'] > 1 ? (int) $i['quantity'] . ' × ' : '') . e(lei((int) $i['unit_price'])) . ((int) $i['discount'] > 0 ? '<span class="block text-mic text-discret">−' . e(lei((int) $i['discount'])) . '</span>' : '') . '</td>'
+            . '<td class="cifre whitespace-nowrap px-3 py-2 text-right">' . ((int) $i['quantity'] > 1 ? (int) $i['quantity'] . ' × ' : '') . e(lei((int) $i['unit_price'])) . ((int) $i['discount'] > 0 ? '<span class="block text-mic text-discret">−' . e(lei((int) $i['discount'])) . '</span>' : '')
+                . ((int) ($i['lab_cost'] ?? 0) > 0 || !empty($i['lab_id']) ? '<span class="block text-mic text-discret">Laborator' . ((int) $i['lab_cost'] > 0 ? ' ' . e(lei((int) $i['lab_cost'])) : '') . (!empty($i['lab_id']) && isset($labNames[(int) $i['lab_id']]) ? ' · ' . e($labNames[(int) $i['lab_id']]) : '') . '</span>' : '') . '</td>'
             . '<td class="cifre whitespace-nowrap px-3 py-2 text-right font-semibold">' . e(lei($net)) . '</td>'
             . '<td class="px-3 py-2">' . item_status_chip($i['status']) . '</td>'
             . '<td class="px-3 py-2"><div class="flex flex-wrap items-center justify-end gap-1">'
@@ -392,6 +409,10 @@ if ($manage && plan_open($plan['status'])) {
             . text_field('price', 'Preț unitar (lei)', ['value' => $it['price'], 'inputmode' => 'decimal', 'error' => $err('price'), 'class' => 'md:col-span-3'])
             . text_field('discount', 'Reducere (lei)', ['value' => $it['discount'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $err('discount'), 'class' => 'md:col-span-3'])
             : '<input type="hidden" name="quantity" value="' . e($it['quantity']) . '"><input type="hidden" name="price" value="' . e($it['price']) . '"><input type="hidden" name="discount" value="' . e($it['discount']) . '">')
+        // The laboratory (protetică, implantologie): only in the panel, not on the plan for the patient.
+        . text_field('lab', 'Laborator (lei)', ['id' => 'field-lab', 'value' => $it['lab'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $err('lab'), 'class' => 'md:col-span-3', 'hint' => 'Costul laboratorului; se scade din preț la Încasări medici.'])
+        . '<div class="flex flex-col gap-1.5 md:col-span-3">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + labs_list() + ['nou' => '+ Laborator nou…'], ['id' => 'field-lab_id', 'value' => $it['lab_id'], 'optional' => true])
+        . '<input name="lab_new" value="' . e($it['lab_new']) . '" maxlength="80" placeholder="Numele laboratorului nou" aria-label="Numele laboratorului nou" data-arata-cand="#field-lab_id=nou"' . ($it['lab_id'] === 'nou' ? '' : ' hidden') . ' class="' . e(input_classes('h-control')) . '"></div>'
         . '<div class="flex flex-wrap gap-3 md:col-span-12"><button type="submit" class="' . e(btn('primary')) . '">' . ($editItem ? 'Salvați lucrarea' : icon('plus', 18) . 'Adăugați lucrarea') . '</button>'
         . ($editItem ? '<a href="' . e("{$base}/{$planId}") . '" class="' . e(btn('text')) . '">Renunțați</a>' : '') . '</div></form></section>';
 }
