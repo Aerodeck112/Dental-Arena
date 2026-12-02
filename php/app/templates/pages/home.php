@@ -32,7 +32,8 @@ try {
 }
 $h2 = 'font-display text-[clamp(2.5rem,1.6rem+2.8vw,4.25rem)] leading-[1.02] text-cerneala';
 $link = 'inline-flex min-h-control items-center font-medium text-link underline decoration-1 underline-offset-[0.2em] hover:decoration-2';
-$tile = 'apasat flex min-h-[4.5rem] flex-col items-start justify-center rounded-control border border-linie-control bg-suprafata px-3 py-2 text-control text-cerneala transition-colors duration-150 hover:border-cerneala hover:bg-menta-pal';
+// On a phone each tile is one row (label, then the number on the right); from sm, two tiles side by side.
+$tile = 'apasat flex min-h-14 items-center justify-between gap-3 rounded-control border border-linie-control bg-suprafata px-4 py-2 text-control sm:min-h-[4.5rem] sm:flex-col sm:items-start sm:justify-center sm:gap-0 sm:px-3 text-cerneala transition-colors duration-150 hover:border-cerneala hover:bg-menta-pal';
 
 $body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link, $tile, $first, $online): void {
     ?>
@@ -52,23 +53,23 @@ $body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link
         <a href="/servicii" class="inline-flex h-14 items-center rounded-chip border-[1.5px] border-white/60 px-8 text-control font-medium text-white transition-colors duration-150 hover:border-white hover:bg-white/10 focus-visible:outline-white">Vedeți serviciile</a>
       </div>
     </div>
-    <div class="absolute right-6 bottom-6 z-10 hidden aspect-[4/3] w-[min(22vw,300px)] overflow-hidden rounded-mediu border-4 border-padure lg:block xl:right-10 xl:bottom-10">
+    <div class="absolute right-10 bottom-10 z-10 hidden aspect-[4/3] w-[min(22vw,300px)] overflow-hidden rounded-mediu border-4 border-padure xl:block">
       <?= photo($img['acasa.secundara'], '300px') ?>
     </div>
   </div>
   <div class="<?= CONTAINER ?> relative z-10 -mt-16 lg:-mt-24">
-    <section aria-labelledby="programare-rapida" class="rounded-panou bg-suprafata p-5 shadow-float sm:p-6 lg:max-w-[78%] lg:p-8">
+    <section aria-labelledby="programare-rapida" class="rounded-panou bg-suprafata p-5 shadow-float sm:p-6 lg:p-8 xl:max-w-[78%]">
       <h2 id="programare-rapida" class="text-h3 font-semibold text-cerneala">Programați o consultație</h2>
-      <div class="relative mt-5 grid gap-8 md:grid-cols-2 md:gap-0">
-        <span aria-hidden="true" class="absolute inset-y-0 left-1/2 hidden w-px bg-linie md:block"></span>
+      <div class="relative mt-5 grid gap-8 lg:grid-cols-2 lg:gap-0">
+        <span aria-hidden="true" class="absolute inset-y-0 left-1/2 hidden w-px bg-linie lg:block"></span>
         <?php $i = 0;
         foreach (clinics() as $slug => $c) { ?>
-        <div class="<?= $i++ === 0 ? 'md:pr-8' : 'md:pl-8' ?>">
+        <div class="<?= $i++ === 0 ? 'lg:pr-8' : 'lg:pl-8' ?>">
           <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4">
             <h3 class="font-display text-nume text-cerneala"><?= e($c['shortName']) ?></h3>
             <?php if ($c['hoursText']) { ?><p class="text-mic text-discret cifre"><?= e(strtok($c['hoursText'], "\n")) ?></p><?php } ?>
           </div>
-          <ul class="grid grid-cols-2 gap-2">
+          <ul class="grid gap-2 sm:grid-cols-2">
             <li><a href="<?= e(tel_href($c['phone'])) ?>" class="<?= $tile ?>"><span class="text-mic text-discret">Sunați<span class="sr-only"> la <?= e($c['shortName']) ?></span></span><span class="telefon text-h3 font-semibold"><?= e(format_phone($c['phone'])) ?></span></a></li>
             <?php if (isset($first[$slug])) {
                 $f = $first[$slug];
@@ -200,7 +201,7 @@ $body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link
 
 <?php if (($fbSrc = facebook_posts_src()) !== null) { ?>
 <section aria-labelledby="facebook" class="pt-sectiune">
-  <div class="<?= CONTAINER ?> grid gap-12 lg:grid-cols-12 lg:items-start">
+  <div class="<?= CONTAINER ?> grid gap-10 lg:grid-cols-12 lg:items-center">
     <div class="lg:col-span-5">
       <h2 id="facebook" class="<?= $h2 ?>">Ce mai facem</h2>
       <p class="mt-5 max-w-[46ch] text-lead text-discret">Noutăți din clinică, sfaturi și zilele noastre, de pe pagina Dental Arena de Facebook.</p>
@@ -208,11 +209,14 @@ $body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link
     </div>
     <div class="lg:col-span-6 lg:col-start-7">
       <?php // site.js loads the posts into [data-facebook] once the visitor agrees, like the maps. ?>
-      <div data-facebook data-src="<?= e($fbSrc) ?>" data-title="Postările Dental Arena pe Facebook" class="relative mx-auto h-[640px] w-full max-w-[500px] overflow-hidden rounded-foto border border-linie bg-suprafata">
-        <div class="flex size-full flex-col items-start justify-end gap-3 bg-adancit p-5 sm:p-6">
-          <?= icon('message-square', 28, 'text-discret') ?>
-          <p class="max-w-[34ch] text-corp text-cerneala">Postările vin de la Facebook, care poate seta cookie-uri, de aceea le afișăm doar dacă sunteți de acord.</p>
-          <button type="button" data-incarca-facebook class="<?= e(btn('secondary')) ?>">Afișați postările</button>
+      <?php // Compact until the posts load; then the box takes the plugin's 640px. ?>
+      <div data-facebook data-src="<?= e($fbSrc) ?>" data-title="Postările Dental Arena pe Facebook" class="relative w-full overflow-hidden rounded-panou border border-linie bg-suprafata lg:mx-auto lg:max-w-[500px] data-loaded:mx-auto data-loaded:h-[640px] data-loaded:max-w-[500px]">
+        <div class="flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:gap-5 lg:flex-col lg:items-start lg:p-8">
+          <span class="grid size-12 shrink-0 place-items-center rounded-full bg-menta-pal text-actiune"><?= icon('message-square', 22) ?></span>
+          <div class="flex flex-col items-start gap-4">
+            <p class="max-w-[38ch] text-corp text-cerneala">Postările vin de la Facebook, care poate seta <span class="whitespace-nowrap">cookie-uri</span>, de aceea le afișăm doar dacă sunteți de acord.</p>
+            <button type="button" data-incarca-facebook class="<?= e(btn('secondary')) ?>">Afișați postările</button>
+          </div>
         </div>
       </div>
     </div>

@@ -119,9 +119,9 @@ function service_grid(array $featured, string $class = ''): void
       } ?>
   <a href="/<?= e($r['slug']) ?>" class="group relative isolate flex min-h-[22rem] flex-col justify-end overflow-hidden rounded-mare bg-padure p-6 text-white md:min-h-[26rem] lg:col-span-6 lg:p-8">
     <?= photo($f['image'], '(min-width: 1024px) 640px, (min-width: 768px) 50vw, 100vw', false, '-z-10 transition-transform duration-700 ease-filet group-hover:scale-[1.03] motion-reduce:transition-none') ?>
-    <span aria-hidden="true" class="absolute inset-0 -z-10 bg-gradient-to-t from-padure via-padure/55 to-transparent"></span>
-    <h3 class="font-display text-[clamp(2rem,1.4rem+1.6vw,2.75rem)] leading-[1.05]"><?= e($r['name']) ?></h3>
-    <p class="mt-3 max-w-[46ch] text-corp text-padure-text"><?= e($r['summary']) ?></p>
+    <span aria-hidden="true" class="absolute inset-0 -z-10 bg-gradient-to-t from-padure from-15% via-padure/70 via-55% to-padure/5"></span>
+    <h3 class="font-display text-[clamp(2rem,1.4rem+1.6vw,2.75rem)] leading-[1.05] text-balance"><?= e($r['name']) ?></h3>
+    <p class="mt-3 line-clamp-4 max-w-[52ch] text-corp text-padure-text md:line-clamp-none"><?= e($r['summary']) ?></p>
     <?php if ($r['representative']) { ?>
     <p class="mt-4 text-mic text-padure-text"><?= e($r['representative']['name']) ?>: <span class="font-semibold whitespace-nowrap text-white cifre"><?= e($r['representative']['price']) ?></span></p>
     <?php } ?>
@@ -132,11 +132,14 @@ function service_grid(array $featured, string $class = ''): void
           continue;
       } ?>
   <a href="/<?= e($r['slug']) ?>" class="group flex min-h-[13rem] flex-col rounded-mediu border border-linie bg-suprafata p-6 transition-colors duration-200 hover:border-actiune hover:bg-menta-pal lg:col-span-3">
-    <?php if (isset($artMap[$r['slug']])) { ?><?= art($artMap[$r['slug']], 'mb-5 size-20 text-actiune') ?><?php } ?>
-    <h3 class="font-display text-[1.75rem] leading-[1.1] text-cerneala"><?= e($r['name']) ?></h3>
+    <?php // A category added in the admin without its own drawing gets the plain tooth. ?>
+    <?= art($artMap[$r['slug']] ?? 'molar', 'mb-5 size-20 text-actiune') ?>
+    <h3 class="font-display text-[1.75rem] leading-[1.1] text-balance text-cerneala"><?= e($r['name']) ?></h3>
     <p class="mt-3 line-clamp-4 text-mic text-discret"><?= e($r['summary']) ?></p>
     <?php if ($r['representative']) { ?>
-    <p class="mt-auto pt-5 text-mic text-discret"><span class="sr-only">Exemplu de preț: </span><?= e($r['representative']['name']) ?> <span class="font-semibold whitespace-nowrap text-cerneala cifre"><?= e($r['representative']['price']) ?></span></p>
+    <p class="mt-auto pt-5 text-mic text-discret"><span class="sr-only">Exemplu de preț: </span><?= e($r['representative']['name']) ?> <span class="block font-semibold whitespace-nowrap text-cerneala cifre"><?= e($r['representative']['price']) ?></span></p>
+    <?php } else { ?>
+    <p aria-hidden="true" class="mt-auto inline-flex items-center gap-1 pt-5 text-mic font-medium text-link">Detalii<?= icon('chevron-right', 16, 'transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none') ?></p>
     <?php } ?>
   </a>
   <?php } ?>

@@ -31,7 +31,7 @@ $body = capture(function () use ($rows): void {
           <a href="/<?= e($r['slug']) ?>" class="underline decoration-transparent decoration-1 underline-offset-[0.2em] group-hover:text-link group-hover:decoration-current after:absolute after:inset-0 after:content-['']"><?= e($r['name']) ?></a>
         </h2>
         <?php if ($r['representative']) { ?>
-        <p class="ml-auto text-right text-mic text-discret"><span class="sr-only">Exemplu de preț: </span><?= e($r['representative']['name']) ?> <span class="font-semibold whitespace-nowrap text-cerneala cifre"><?= e($r['representative']['price']) ?></span></p>
+        <p class="text-mic text-discret sm:ml-auto sm:text-right"><span class="sr-only">Exemplu de preț: </span><?= e($r['representative']['name']) ?> <span class="font-semibold whitespace-nowrap text-cerneala cifre"><?= e($r['representative']['price']) ?></span></p>
         <?php } ?>
       </div>
       <p class="mt-2 text-corp text-discret masura"><?= e($r['summary']) ?></p>

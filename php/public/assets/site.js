@@ -141,6 +141,7 @@
     f.referrerPolicy = "no-referrer-when-downgrade";
     f.className = "absolute inset-0 h-full w-full border-0";
     box.innerHTML = "";
+    box.setAttribute("data-loaded", "");
     box.appendChild(f);
   }
   function applyMaps() {
@@ -168,6 +169,7 @@
     f.setAttribute("allow", "encrypted-media; clipboard-write; picture-in-picture; web-share");
     f.className = "absolute inset-0 h-full w-full border-0";
     box.innerHTML = "";
+    box.setAttribute("data-loaded", "");
     box.appendChild(f);
   }
   function applyFacebook() {
