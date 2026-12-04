@@ -165,14 +165,14 @@ ${tabel(["Situația", "Ce face panoul"], [
 ])}
 <p>La un avertisment, verificați lista și fie alegeți altă oră, fie bifați ${b("Programez oricum (de exemplu, o urgență)")} și salvați din nou.</p>
 ${img("programare-avertisment", "Ora aleasă e în pauza medicului: „Programez oricum”.")}
-${sfat("Pacientul primește automat confirmarea pe SMS, WhatsApp sau e-mail (cum a ales), cu un link de unde poate confirma, anula sau pune programarea în calendarul telefonului. Reamintirea, mutarea și anularea nu pleacă singure: le trimiteți cu „Trimiteți SMS acum”.")}
+${sfat("Pacientul primește automat confirmarea pe SMS, WhatsApp sau e-mail (cum a ales), cu un link de unde poate confirma programarea sau o poate pune în calendarul telefonului (anularea din link e oprită implicit; se pornește din Setări → Programări online). Reamintirea, mutarea și anularea nu pleacă singure: le trimiteți cu „Trimiteți SMS acum”.")}
 <h3>Starea, dintr-un clic</h3>
 <p>Sus pe pagina programării e starea, cu butoanele pentru pasul următor (${b("Confirmat")}, ${b("A sosit")}, ${b("Începe tratamentul")}, ${b("Finalizat")}, ${b("Nu a venit")}) și pentru întoarcere: o programare anulată se poate ${b("Readuce la Programat")}, iar o vizită încheiată se poate ${b("Redeschide")}. Panoul verifică dacă ora mai e liberă când readuceți o programare anulată.</p>
 ${img("programare", "O programare deschisă: starea cu butoanele ei, datele, rechemarea și anularea.")}
 <h3>Mutarea</h3>
 <p>Cel mai simplu: trageți programarea în calendar (vezi capitolul Calendarul). Sau deschideți-o, schimbați ziua, ora, medicul sau cabinetul și apăsați ${b("Salvați")}. Pacientul primește noua oră, iar linkul vechi din mesaj nu mai merge.</p>
 <h3>Anularea</h3>
-<p>În chenarul ${b("Anulare")}: scrieți motivul (opțional) și apăsați ${b("Anulați programarea")}. Ora se eliberează, iar pacientul e anunțat. Și pacientul poate anula singur, din linkul primit, până cu câteva ore înainte; atunci clinica primește un e-mail.</p>
+<p>În chenarul ${b("Anulare")}: scrieți motivul (opțional) și apăsați ${b("Anulați programarea")}. Ora se eliberează, iar pacientul e anunțat. Pacientul nu poate anula singur din link: sună la clinică. Dacă vreți totuși să poată, bifați „Pacienții pot anula singuri din linkul primit” în Setări → Programări online; atunci clinica primește un e-mail la fiecare anulare.</p>
 <h3>Rechemarea la control</h3>
 <p>La ${b("Finalizat")}, rechemarea se pune singură. Dacă vreți altă dată sau alt motiv, în chenarul ${b("Rechemare la control")} alegeți peste cât timp și motivul, apoi ${b("Puneți rechemarea")}.</p>`,
 });
@@ -200,7 +200,7 @@ ${img("site-programare-ore", "Pe site: pacientul alege ziua și ora.")}
 <p>Programarea intră <strong>direct în calendar</strong>, ca „Programat”, cu sursa „online” și cu mențiunea „Programare făcută de pacient pe site”. Recepția (și cine a cerut în Contul meu) e anunțată. Pacientul primește confirmarea cu un <strong>link</strong> de unde poate:</p>
 <ul>
 <li><strong>Confirma</strong> programarea (în panou trece la „Confirmat”);</li>
-<li><strong>Anula</strong>, până cu câteva ore înainte (implicit 2; după aceea, doar la telefon). Clinica primește un e-mail, iar ora se eliberează;</li>
+<li><strong>Anula</strong>, doar dacă ați bifat „Pacienții pot anula singuri din linkul primit” în Setări → Programări online (implicit oprit: pacientul sună la clinică);</li>
 <li>pune programarea în <strong>calendarul telefonului</strong> și deschide harta.</li>
 </ul>
 ${img("site-link", "Linkul pacientului: confirmare, calendar, hartă, anulare.")}

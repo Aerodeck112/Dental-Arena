@@ -29,6 +29,8 @@ const BOOKING_DEFAULTS = [
     'notice_minutes' => 120,
     'days_ahead' => 30,
     'buffer_minutes' => 0,
+    // Off: the patient's link only confirms; a cancellation goes through the clinic, by phone.
+    'patient_cancel' => false,
     'cancel_hours' => 2,
     'morning_until' => '13:00',
 ];

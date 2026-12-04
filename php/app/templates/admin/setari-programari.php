@@ -2,7 +2,7 @@
 /**
  * /admin/setari/programari (administrators): online booking on the site (and in the chat): on or
  * off, the grid of the times shown, how long before a booking must be made, how far ahead, the gap
- * kept between appointments, until when the patient may cancel from the link, where the morning
+ * kept between appointments, whether (and until when) the patient may cancel from the link, where the morning
  * ends. Beside it: the reasons offered on the site, who takes online bookings, the first free times.
  */
 declare(strict_types=1);
@@ -17,6 +17,7 @@ $durations = [15 => '15 minute', 20 => '20 de minute', 30 => '30 de minute', 45 
 if (is_post()) {
     csrf_check();
     $s['enabled'] = post('enabled') === '1';
+    $s['patient_cancel'] = post('patient_cancel') === '1';
     $s['step_minutes'] = isset($steps[(int) post('step_minutes')]) ? (int) post('step_minutes') : 15;
     $s['notice_minutes'] = isset($notices[(int) post('notice_minutes')]) ? (int) post('notice_minutes') : 120;
     $s['buffer_minutes'] = isset($buffers[(int) post('buffer_minutes')]) ? (int) post('buffer_minutes') : 0;
@@ -37,7 +38,7 @@ if (is_post()) {
     }
     if ($errors === []) {
         setting_save('programare_online', $s);
-        audit('setari-programari', changes_text($before, $s, ['enabled' => 'programare online pe site', 'step_minutes' => 'orele din (minute)', 'notice_minutes' => 'cel mai devreme (minute)', 'days_ahead' => 'zile înainte', 'buffer_minutes' => 'pauză între programări (minute)', 'default_minutes' => 'durata implicită', 'cancel_hours' => 'anulare din link (ore înainte)', 'morning_until' => 'dimineața până la']));
+        audit('setari-programari', changes_text($before, $s, ['enabled' => 'programare online pe site', 'step_minutes' => 'orele din (minute)', 'notice_minutes' => 'cel mai devreme (minute)', 'days_ahead' => 'zile înainte', 'buffer_minutes' => 'pauză între programări (minute)', 'default_minutes' => 'durata implicită', 'patient_cancel' => 'pacientul poate anula din link', 'cancel_hours' => 'anulare din link (ore înainte)', 'morning_until' => 'dimineața până la']));
         flash('Setările programărilor online au fost salvate.');
         redirect('/admin/setari/programari');
     }
@@ -70,13 +71,14 @@ $nextList = implode('', array_map(static fn ($x) => '<li class="cifre">' . e(day
 
 $form = '<form method="post" novalidate class="flex flex-col gap-5 rounded-panou border border-linie bg-suprafata p-6">' . csrf_field() . error_summary($errors)
     . checkbox_field('enabled', 'Pacienții își aleg singuri ora pe site', ['checked' => (bool) $s['enabled'], 'description' => 'Pe pagina Programare apar orele libere reale din calendar. Oprit: pacientul lasă o cerere și îl sunați.'])
+    . checkbox_field('patient_cancel', 'Pacienții pot anula singuri din linkul primit', ['checked' => (bool) $s['patient_cancel'], 'description' => 'Oprit: din link pacientul doar confirmă programarea; ca să o anuleze sau să o mute, sună la clinică.'])
     . '<div class="grid gap-5 sm:grid-cols-2">'
     . select_field('step_minutes', 'Orele se arată din … în …', $steps, ['value' => (string) $s['step_minutes'], 'hint' => 'La 15 minute: 9:00, 9:15, 9:30…'])
     . select_field('notice_minutes', 'Cel mai devreme, față de acum', $notices, ['value' => (string) $s['notice_minutes'], 'hint' => 'Ca recepția și medicul să afle din timp.'])
     . text_field('days_ahead', 'Cu câte zile înainte se poate programa', ['type' => 'number', 'value' => (string) $s['days_ahead'], 'min' => 3, 'max' => 120, 'error' => $errors['days_ahead'] ?? null])
     . select_field('buffer_minutes', 'Pauză între programări', $buffers, ['value' => (string) $s['buffer_minutes'], 'hint' => 'Timp de curățenie și sterilizare după fiecare pacient.'])
     . select_field('default_minutes', 'Durata, când serviciul nu are una', $durations, ['value' => (string) $s['default_minutes'], 'hint' => 'Durata fiecărui serviciu se schimbă la Prețuri.'])
-    . text_field('cancel_hours', 'Pacientul poate anula din link cu cel puțin … ore înainte', ['type' => 'number', 'value' => (string) $s['cancel_hours'], 'min' => 0, 'max' => 72, 'error' => $errors['cancel_hours'] ?? null, 'hint' => 'După aceea, doar la telefon.'])
+    . text_field('cancel_hours', 'Pacientul poate anula din link cu cel puțin … ore înainte', ['type' => 'number', 'value' => (string) $s['cancel_hours'], 'min' => 0, 'max' => 72, 'error' => $errors['cancel_hours'] ?? null, 'hint' => 'Contează doar dacă pacienții pot anula din link. După aceea, doar la telefon.'])
     . text_field('morning_until', 'Dimineața se termină la', ['value' => (string) $s['morning_until'], 'inputmode' => 'numeric', 'maxlength' => 5, 'error' => $errors['morning_until'] ?? null, 'hint' => 'Pentru filtrul „Dimineața / După-amiaza”.'])
     . '</div><div><button type="submit" class="' . e(btn('primary')) . '">Salvați</button></div></form>';
 

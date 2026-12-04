@@ -45,7 +45,7 @@ $body = capture(function () use ($a, $clinic, $doctor, $token): void {
           <li>Veniți cu 5–10 minute mai devreme, ca să completăm fișa.</li>
         </ul>
       </section>
-      <p class="mt-8 text-corp">Ați primit (sau primiți) confirmarea pe telefon. Dacă nu mai puteți veni: <a class="font-semibold text-link underline" href="/p/<?= e($token) ?>">confirmați sau anulați programarea</a>.</p>
+      <p class="mt-8 text-corp">Ați primit (sau primiți) confirmarea pe telefon. <?php if (!empty(booking_settings()['patient_cancel'])) { ?>Dacă nu mai puteți veni: <a class="font-semibold text-link underline" href="/p/<?= e($token) ?>">confirmați sau anulați programarea</a>.<?php } else { ?><a class="font-semibold text-link underline" href="/p/<?= e($token) ?>">Confirmați programarea</a>. Dacă nu mai puteți veni, vă rugăm să ne sunați.<?php } ?></p>
       <p class="mt-6"><a href="/programare" class="<?= e(btn('secondary')) ?>">Faceți o altă programare</a></p>
     <?php } ?>
   </div>

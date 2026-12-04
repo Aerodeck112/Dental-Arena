@@ -34,9 +34,9 @@ const PHONE_CHANNELS = ['sms' => 'SMS', 'whatsapp' => 'WhatsApp', 'nu' => 'Făr�
 const PATIENT_EVENTS = [
     'programare-noua' => [
         'label' => 'Programare făcută', 'when' => 'Imediat după ce recepția face programarea.', 'marketing' => false, 'phone' => true, 'email' => true,
-        'sms' => 'Dental Arena: programarea dvs. este {data}, ora {ora}, la {clinica} ({medic}). Confirmati sau anulati: {link}',
+        'sms' => 'Dental Arena: programarea dvs. este {data}, ora {ora}, la {clinica} ({medic}). Confirmati: {link}',
         'subject' => 'Programarea dumneavoastră la Dental Arena',
-        'body' => "Bună ziua, {prenume},\n\nprogramarea dumneavoastră este {data}, la ora {ora}, la Dental Arena {clinica} ({adresa}), cu {medic}.\n\nO confirmați, o anulați sau o adăugați în calendar aici: {link}\n\nDacă doriți să o mutați, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena",
+        'body' => "Bună ziua, {prenume},\n\nprogramarea dumneavoastră este {data}, la ora {ora}, la Dental Arena {clinica} ({adresa}), cu {medic}.\n\nO confirmați sau o adăugați în calendar aici: {link}\n\nDacă doriți să o mutați sau nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena",
         'params' => ['prenume', 'data', 'ora', 'clinica', 'medic', 'telefon_clinica'],
     ],
     'programare-mutata' => [
@@ -55,9 +55,9 @@ const PATIENT_EVENTS = [
     ],
     'reamintire' => [
         'label' => 'Reamintire cu o zi înainte', 'when' => 'În ziua dinaintea programării, între 10 și 21 (doar pentru programările făcute cu cel puțin 18 ore înainte).', 'marketing' => false, 'phone' => false, 'email' => false,
-        'sms' => 'Dental Arena: va asteptam maine, {data}, la ora {ora}, la {clinica}. Confirmati sau anulati: {link}',
+        'sms' => 'Dental Arena: va asteptam maine, {data}, la ora {ora}, la {clinica}. Confirmati: {link}',
         'subject' => 'Programarea de mâine la Dental Arena',
-        'body' => "Bună ziua, {prenume},\n\nvă reamintim programarea de mâine la Dental Arena {clinica}:\n\n{data}, ora {ora}\n{medic}\n{adresa}\n\nO confirmați sau o anulați aici: {link}\n\nDacă nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena",
+        'body' => "Bună ziua, {prenume},\n\nvă reamintim programarea de mâine la Dental Arena {clinica}:\n\n{data}, ora {ora}\n{medic}\n{adresa}\n\nO confirmați aici: {link}\n\nDacă nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena",
         'params' => ['prenume', 'data', 'ora', 'clinica', 'telefon_clinica'],
     ],
     'cerere-primita' => [
@@ -179,11 +179,11 @@ function messaging_live(): bool
     return messaging()['mode'] === 'live';
 }
 
-/** Texts that were the default once: saved unchanged, they give way to the new default (with the link). */
+/** Texts that were the default once (one or a list): saved unchanged, they give way to the new default. */
 const PATIENT_OLD_DEFAULTS = [
-    'programare-noua' => ['sms' => 'Dental Arena: programarea dvs. este {data}, ora {ora}, la {clinica} ({medic}). Pentru modificari sunati la {telefon_clinica}.', 'body' => "Bună ziua, {prenume},\n\nprogramarea dumneavoastră este {data}, la ora {ora}, la Dental Arena {clinica} ({adresa}), cu {medic}.\n\nDacă doriți să o mutați sau nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena"],
+    'programare-noua' => ['sms' => ['Dental Arena: programarea dvs. este {data}, ora {ora}, la {clinica} ({medic}). Pentru modificari sunati la {telefon_clinica}.', 'Dental Arena: programarea dvs. este {data}, ora {ora}, la {clinica} ({medic}). Confirmati sau anulati: {link}'], 'body' => ["Bună ziua, {prenume},\n\nprogramarea dumneavoastră este {data}, la ora {ora}, la Dental Arena {clinica} ({adresa}), cu {medic}.\n\nO confirmați, o anulați sau o adăugați în calendar aici: {link}\n\nDacă doriți să o mutați, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena", "Bună ziua, {prenume},\n\nprogramarea dumneavoastră este {data}, la ora {ora}, la Dental Arena {clinica} ({adresa}), cu {medic}.\n\nDacă doriți să o mutați sau nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena"]],
     'programare-mutata' => ['sms' => 'Dental Arena: programarea dvs. a fost mutata pe {data}, ora {ora}, la {clinica}. Intrebari: {telefon_clinica}.', 'body' => "Bună ziua, {prenume},\n\nprogramarea dumneavoastră a fost mutată pe {data}, la ora {ora}, la Dental Arena {clinica} ({adresa}).\n\nPentru întrebări: {telefon_clinica}.\n\nDental Arena"],
-    'reamintire' => ['sms' => 'Dental Arena: va asteptam maine, {data}, la ora {ora}, la {clinica}. Daca nu puteti veni, sunati la {telefon_clinica}.', 'body' => "Bună ziua, {prenume},\n\nvă reamintim programarea de mâine la Dental Arena {clinica}:\n\n{data}, ora {ora}\n{medic}\n{adresa}\n\nDacă nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena"],
+    'reamintire' => ['sms' => ['Dental Arena: va asteptam maine, {data}, la ora {ora}, la {clinica}. Daca nu puteti veni, sunati la {telefon_clinica}.', 'Dental Arena: va asteptam maine, {data}, la ora {ora}, la {clinica}. Confirmati sau anulati: {link}'], 'body' => ["Bună ziua, {prenume},\n\nvă reamintim programarea de mâine la Dental Arena {clinica}:\n\n{data}, ora {ora}\n{medic}\n{adresa}\n\nO confirmați sau o anulați aici: {link}\n\nDacă nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena", "Bună ziua, {prenume},\n\nvă reamintim programarea de mâine la Dental Arena {clinica}:\n\n{data}, ora {ora}\n{medic}\n{adresa}\n\nDacă nu puteți veni, vă rugăm să ne sunați: {telefon_clinica}.\n\nVă așteptăm,\nDental Arena"]],
 ];
 
 /** The settings of a patient notice (the defaults, with what the clinic changed). */
@@ -192,7 +192,7 @@ function patient_event(string $event): array
     $saved = setting('notificari');
     $over = is_array($saved) && is_array($saved[$event] ?? null) ? $saved[$event] : [];
     foreach (PATIENT_OLD_DEFAULTS[$event] ?? [] as $k => $old) {
-        if (isset($over[$k]) && str_replace("\r\n", "\n", trim((string) $over[$k])) === $old) {
+        if (isset($over[$k]) && in_array(str_replace("\r\n", "\n", trim((string) $over[$k])), (array) $old, true)) {
             unset($over[$k]);
         }
     }

@@ -356,7 +356,7 @@ $body = capture(function () use ($clinics, $errors, $values, $sentMessage, $book
           <ol class="mt-4 flex flex-col gap-3 text-corp text-cerneala">
             <?php if ($bookable && $sentMessage === null) { ?>
             <li class="grid grid-cols-[1.75rem_1fr]"><span aria-hidden="true" class="font-display text-[1.5rem] leading-none text-menta cifre">1</span>Ora aleasă intră direct în calendarul clinicii.</li>
-            <li class="grid grid-cols-[1.75rem_1fr]"><span aria-hidden="true" class="font-display text-[1.5rem] leading-none text-menta cifre">2</span>Primiți confirmarea pe telefon, cu un link de unde puteți confirma sau anula.</li>
+            <li class="grid grid-cols-[1.75rem_1fr]"><span aria-hidden="true" class="font-display text-[1.5rem] leading-none text-menta cifre">2</span>Primiți confirmarea pe telefon, cu un link de unde puteți confirma<?= $cfg['patient_cancel'] ? ' sau anula' : '' ?>.</li>
             <?php } else { ?>
             <li class="grid grid-cols-[1.75rem_1fr]"><span aria-hidden="true" class="font-display text-[1.5rem] leading-none text-menta cifre">1</span>Vă sunăm în cel mult o zi lucrătoare.</li>
             <li class="grid grid-cols-[1.75rem_1fr]"><span aria-hidden="true" class="font-display text-[1.5rem] leading-none text-menta cifre">2</span>Stabilim împreună ziua și ora.</li>

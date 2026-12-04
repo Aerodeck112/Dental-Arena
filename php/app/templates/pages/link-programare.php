@@ -2,7 +2,8 @@
 /**
  * /p/{token} and /p/{token}/ics: the patient's link to an appointment (in the confirmation SMS,
  * e-mail and reminder). Shows only the first name, the day, the hour, the clinic and the doctor
- * (never the reason or health data); confirm, cancel (until N hours before) and add to calendar.
+ * (never the reason or health data); confirm, cancel (only if the clinic allows it, until N hours
+ * before) and add to calendar.
  * A GET never changes anything (phones open links in advance).
  */
 declare(strict_types=1);
@@ -58,7 +59,7 @@ if ($ics) {
 $cfg = booking_settings();
 $future = $a && strtotime($a['starts_at']) > time();
 $canConfirm = $future && $a['status'] === 'programat';
-$canCancel = $future && in_array($a['status'], ['programat', 'confirmat'], true) && strtotime($a['starts_at']) - (int) $cfg['cancel_hours'] * 3600 > time();
+$canCancel = !empty($cfg['patient_cancel']) && $future && in_array($a['status'], ['programat', 'confirmat'], true) && strtotime($a['starts_at']) - (int) $cfg['cancel_hours'] * 3600 > time();
 $done = null;
 if ($a !== null && is_post()) {
     csrf_check();
@@ -117,10 +118,12 @@ $body = capture(function () use ($a, $p, $doctor, $clinic, $token, $canConfirm, 
             <button type="submit" class="<?= e(btn('danger')) ?>">Da, anulez</button>
           </form>
         </details>
+      <?php } elseif (empty($cfg['patient_cancel']) && in_array($a['status'], ['programat', 'confirmat'], true)) { ?>
+        <p class="mt-8 text-corp text-discret">Dacă nu puteți veni sau doriți să mutați programarea, vă rugăm să ne sunați: <?= $phones ?>.</p>
       <?php } elseif (in_array($a['status'], ['programat', 'confirmat'], true)) { ?>
         <p class="mt-8 text-corp text-discret">Cu mai puțin de <?= (int) $cfg['cancel_hours'] ?> ore înainte, programarea se anulează sau se mută doar la telefon: <?= $phones ?>.</p>
       <?php } ?>
-      <p class="mt-8 text-mic text-discret">Pentru a muta programarea, sunați-ne: <?= $phones ?>.</p>
+      <?php if (!empty($cfg['patient_cancel'])) { ?><p class="mt-8 text-mic text-discret">Pentru a muta programarea, sunați-ne: <?= $phones ?>.</p><?php } ?>
     <?php } ?>
   </div>
 </div>
