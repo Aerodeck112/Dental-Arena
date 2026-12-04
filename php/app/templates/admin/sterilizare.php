@@ -151,7 +151,7 @@ $settingsBox = is_admin($user) ? '<details id="setari-steril" class="mt-8 rounde
     . text_area('autoclaves', 'Autoclavele (câte unul pe rând)', ['value' => (string) $s['autoclaves'], 'rows' => 3])
     . text_area('programs', 'Programele (câte unul pe rând)', ['value' => (string) $s['programs'], 'rows' => 3])
     . text_area('contents', 'Conținuturile obișnuite ale plicurilor (câte unul pe rând)', ['value' => (string) $s['contents'], 'rows' => 6, 'class' => 'md:col-span-2'])
-    . text_field('days', 'Valabilitatea plicului (zile)', ['type' => 'number', 'value' => (string) $s['days'], 'min' => 1, 'max' => 730, 'hint' => 'De obicei 180 de zile pentru plicurile sigilate, după procedura clinicii.'])
+    . text_field('days', 'Valabilitatea plicului (zile)', ['type' => 'number', 'value' => (string) $s['days'], 'min' => 1, 'max' => 730, 'hint' => 'În clinică, 60 de zile pentru plicurile sigilate.'])
     . select_field('label_height', 'Înălțimea etichetei', ['29' => '62 × 29 mm', '40' => '62 × 40 mm', '50' => '62 × 50 mm', '62' => '62 × 62 mm'], ['value' => (string) $s['label_height'], 'hint' => 'Pe rola continuă de 62 mm se tipărește cât alegeți aici.'])
     . '<div class="md:col-span-2"><button type="submit" class="' . e(btn('secondary')) . '">Salvați</button></div></form></details>' : '';
 
