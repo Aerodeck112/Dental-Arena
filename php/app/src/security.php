@@ -33,16 +33,25 @@ function security_settings(): array
     return $s;
 }
 
+/** Whether VITIM switched the second factor off for this account (Utilizatori → cont). */
+function two_factor_exempt(array $user): bool
+{
+    return !empty($user['two_factor_exempt']);
+}
+
 /** Whether the account must have the second factor (by the rule in Setări → Securitate). */
 function two_factor_required(array $user): bool
 {
+    if (two_factor_exempt($user)) {
+        return false;
+    }
     $rule = security_settings()['doi_factori'];
     return $rule === 'toti' || ($rule === 'administratori' && in_array($user['role'], ADMIN_ROLES, true));
 }
 
 function two_factor_on(array $user): bool
 {
-    return !empty($user['totp_secret']) && !empty($user['totp_enabled_at']);
+    return !two_factor_exempt($user) && !empty($user['totp_secret']) && !empty($user['totp_enabled_at']);
 }
 
 // ── TOTP ────────────────────────────────────────────────────────────────────────────────────

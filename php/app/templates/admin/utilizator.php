@@ -1,7 +1,8 @@
 <?php
 /**
  * /admin/utilizatori/{id|nou}: name, e-mail, role, the clinics (Cristești / Luduș checkboxes),
- * active, and a password. A new account must choose its own password at the first login.
+ * active, a password, and whether the account goes without the second factor (code from the phone).
+ * A new account must choose its own password at the first login.
  */
 declare(strict_types=1);
 
@@ -21,6 +22,7 @@ $v = [
     'doctor_id' => (string) ($acc['doctor_id'] ?? ''),
     'history_from' => (string) ($acc['history_from'] ?? ''),
     'own_ledger' => (string) ($acc['own_ledger'] ?? 0),
+    'two_factor_exempt' => (string) ($acc['two_factor_exempt'] ?? 0),
     'locations' => $isNew ? [] : array_map('intval', array_column(db_all('SELECT location_id FROM user_locations WHERE user_id = ?', [$acc['id']]), 'location_id')),
 ];
 
@@ -40,6 +42,8 @@ if (is_post()) {
     $v['doctor_id'] = (string) (admin_int(post('doctor_id')) ?? '');
     $v['history_from'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('history_from')) ? post('history_from') : '';
     $v['own_ledger'] = post('own_ledger') === '1' ? '1' : '0';
+    // One does not switch off one's own second factor here (that is in Contul meu → Securitate).
+    $v['two_factor_exempt'] = $self ? (string) ($acc['two_factor_exempt'] ?? 0) : (post('two_factor_exempt') === '1' ? '1' : '0');
     $v['locations'] = array_values(array_filter(array_map('intval', is_array($_POST['locations'] ?? null) ? $_POST['locations'] : []), static fn ($id) => isset($clinicNames[$id])));
     $password = (string) ($_POST['password'] ?? '');
     if ($self) {
@@ -74,7 +78,8 @@ if (is_post()) {
             $row = ['name' => mb_substr($v['name'], 0, 120), 'email' => $v['email'], 'role' => $v['role'], 'active' => (int) $v['active'],
                 'doctor_id' => in_array($v['role'], ['medic', 'admin-medic'], true) && $v['doctor_id'] !== '' && db_value('SELECT 1 FROM doctors WHERE id = ?', [(int) $v['doctor_id']]) ? (int) $v['doctor_id'] : null,
                 'history_from' => $v['history_from'] !== '' && !in_array($v['role'], ADMIN_ROLES, true) ? $v['history_from'] : null,
-                'own_ledger' => $v['own_ledger'] === '1' && !in_array($v['role'], ADMIN_ROLES, true) ? 1 : 0];
+                'own_ledger' => $v['own_ledger'] === '1' && !in_array($v['role'], ADMIN_ROLES, true) ? 1 : 0,
+                'two_factor_exempt' => $v['two_factor_exempt'] === '1' ? 1 : 0];
             if ($isNew) {
                 $id = db_insert('users', $row + ['password_hash' => password_hash($password, PASSWORD_DEFAULT), 'must_change_password' => 1, 'created_at' => now_sql()]);
             } else {
@@ -96,6 +101,15 @@ if (is_post()) {
         });
         if (!$isNew && $password !== '') {
             set_password($id, $password, !$self);
+        }
+        // Switched off: the phone's key and the remembered computers go; switched on again, the
+        // account sets it up anew if the rule asks it.
+        $exemptBefore = !$isNew && (int) ($acc['two_factor_exempt'] ?? 0) === 1;
+        if ($v['two_factor_exempt'] === '1' && !$exemptBefore) {
+            two_factor_reset($id);
+            audit('doi-factori-oprit', "{$v['email']}, de suportul tehnic");
+        } elseif ($v['two_factor_exempt'] !== '1' && $exemptBefore) {
+            audit('doi-factori-repornit', "{$v['email']}, de suportul tehnic");
         }
         audit($isNew ? 'utilizator-nou' : 'utilizator', "{$v['email']} ({$v['role']})" . ($v['own_ledger'] === '1' ? ', registru separat' : '') . ($moved > 0 ? ", {$moved} proceduri mutate în registrul lui" : '') . ($password !== '' && !$isNew ? ', parolă nouă' : ''));
         if ($moved > 0) {
@@ -147,6 +161,9 @@ $body = '<p class="mb-4"><a href="/admin/utilizatori" class="inline-flex min-h-c
     . ($ledgerDoctor !== null ? checkbox_field('ledger_history', 'Trec în registrul lui și procedurile de până acum ale medicului (' . e($ledgerDoctor['name']) . ', ' . count_ro($ledgerDoctor['n'], 'o procedură', 'proceduri') . ' la clinicile bifate, cu plățile lor)', ['checked' => false, 'description' => 'De exemplu cele aduse din QDental. Doar cu „Registru separat” bifat; o singură dată, la salvare.']) : '')
     . ($self ? '' : checkbox_field('active', 'Contul este activ', ['checked' => $v['active'] === '1', 'description' => 'Un cont dezactivat nu mai poate intra în panou.']))
     . '</div></section>'
+    . ($self ? '' : admin_section_open('Dubla autentificare', 'doi-factori', 'Codul din telefon cerut la intrare, după parolă.')
+        . '<div class="mt-4">' . checkbox_field('two_factor_exempt', 'Fără dubla autentificare: nu i se cere codul din telefon', ['checked' => $v['two_factor_exempt'] === '1',
+            'description' => 'Pentru cine nu se descurcă cu aplicația de pe telefon. Contul intră doar cu e-mailul și parola, chiar dacă regula din Setări → Securitate cere codul. Codul configurat până acum se șterge. Debifat, contul îl configurează din nou la următoarea intrare, dacă regula îl cere.']) . '</div></section>')
     . admin_section_open($isNew ? 'Parola de început' : 'Parolă nouă', 'parola', $isNew ? 'O spuneți persoanei; la prima intrare își alege una nouă.' : 'Completați doar dacă persoana și-a uitat parola. Va fi rugată să-și aleagă una nouă.')
     . '<div class="mt-4 max-w-md">' . text_field('password', 'Parola', ['type' => 'text', 'required' => $isNew, 'optional' => !$isNew, 'autocomplete' => 'new-password', 'error' => $errors['password'] ?? null, 'hint' => 'Cel puțin 10 caractere.']) . '</div></section>'
     . '<div><button type="submit" class="' . e(btn('primary', 'l')) . '">' . ($isNew ? 'Creați contul' : 'Salvați') . '</button></div></form>';

@@ -14,6 +14,15 @@ $rules = security_settings();
 $error = null;
 session_begin();
 
+// Switched off for this account by VITIM (Utilizatori): nothing to set up here.
+if (two_factor_exempt($u)) {
+    $body = admin_header('Securitate', 'Dubla autentificare a contului ' . $u['email'] . '.', '<a href="/admin/cont" class="' . e(btn('secondary')) . '">Contul meu</a>')
+        . '<section class="max-w-3xl rounded-panou border border-linie bg-suprafata p-6"><h2 class="text-h3 font-semibold">Dubla autentificare e oprită pentru acest cont</h2>'
+        . '<p class="mt-2 text-corp text-discret">Suportul tehnic a oprit-o: intrați doar cu e-mailul și parola, fără cod din telefon. Dacă vreți să o folosiți, cereți-i să o pornească din nou.</p></section>';
+    admin_page('Securitate', $body, $user);
+    return;
+}
+
 if (is_post()) {
     csrf_check();
     $op = post('op');

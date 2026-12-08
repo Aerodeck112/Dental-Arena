@@ -52,8 +52,8 @@ $rows = '';
 foreach (db_all('SELECT * FROM users ORDER BY active DESC, name') as $a) {
     $on = two_factor_on($a);
     $must = two_factor_required($a);
-    $state = $on ? '<span class="text-actiune">' . icon('check', 16, 'inline') . ' Pornită</span><span class="block text-mic text-discret">din ' . e(format_date(substr((string) $a['totp_enabled_at'], 0, 10))) . ', ' . recovery_codes_left($a) . ' coduri de rezervă</span>'
-        : ($must ? '<span class="font-semibold text-carmin">Se configurează la următoarea intrare</span>' : '<span class="text-discret">Oprită (opțională)</span>');
+    $state = two_factor_exempt($a) ? '<span class="text-discret">Oprită pentru acest cont</span><span class="block text-mic text-discret">Utilizatori → <a class="text-link underline" href="/admin/utilizatori/' . (int) $a['id'] . '#doi-factori">contul</a></span>' : ($on ? '<span class="text-actiune">' . icon('check', 16, 'inline') . ' Pornită</span><span class="block text-mic text-discret">din ' . e(format_date(substr((string) $a['totp_enabled_at'], 0, 10))) . ', ' . recovery_codes_left($a) . ' coduri de rezervă</span>'
+        : ($must ? '<span class="font-semibold text-carmin">Se configurează la următoarea intrare</span>' : '<span class="text-discret">Oprită (opțională)</span>'));
     $rows .= '<tr class="border-t border-linie align-top' . ((int) $a['active'] === 1 ? '' : ' text-discret') . '">'
         . '<td class="px-3 py-2"><span class="font-medium">' . e($a['name']) . '</span><span class="block text-mic text-discret">' . e($a['email']) . ((int) $a['active'] === 1 ? '' : ' · inactiv') . '</span></td>'
         . '<td class="whitespace-nowrap px-3 py-2">' . e(ROLES[$a['role']] ?? $a['role']) . '</td>'
@@ -65,8 +65,8 @@ $th = 'px-3 py-2 text-left text-mic font-semibold text-discret';
 $accounts = '<div class="relative mt-4 overflow-x-auto rounded-panou border border-linie bg-suprafata"><table class="w-full min-w-[46rem] border-collapse text-corp"><thead class="bg-fundal"><tr><th scope="col" class="' . $th . '">Contul</th><th scope="col" class="' . $th . '">Rolul</th><th scope="col" class="' . $th . '">Dubla autentificare</th><th scope="col" class="' . $th . '">Ultima intrare</th><th scope="col" class="' . $th . '"></th></tr></thead><tbody>' . $rows . '</tbody></table></div>';
 
 // The latest sign-ins and the wrong codes; the wrong passwords of the last 24 hours.
-$events = db_all("SELECT a.created_at, a.action, a.detail, u.name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.action IN ('autentificare', 'cod-gresit', 'iesire', 'doi-factori-pornit', 'doi-factori-oprit', 'doi-factori-resetat', 'doi-factori-coduri-noi', 'securitate-reguli') ORDER BY a.id DESC LIMIT 40");
-$labels = ['autentificare' => 'Intrare', 'cod-gresit' => 'Cod greșit', 'iesire' => 'Ieșire', 'doi-factori-pornit' => 'Dubla autentificare pornită', 'doi-factori-oprit' => 'Dubla autentificare oprită', 'doi-factori-resetat' => 'Dubla autentificare resetată', 'doi-factori-coduri-noi' => 'Coduri de rezervă noi', 'securitate-reguli' => 'Reguli schimbate'];
+$events = db_all("SELECT a.created_at, a.action, a.detail, u.name FROM audit_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.action IN ('autentificare', 'cod-gresit', 'iesire', 'doi-factori-pornit', 'doi-factori-oprit', 'doi-factori-repornit', 'doi-factori-resetat', 'doi-factori-coduri-noi', 'securitate-reguli') ORDER BY a.id DESC LIMIT 40");
+$labels = ['autentificare' => 'Intrare', 'cod-gresit' => 'Cod greșit', 'iesire' => 'Ieșire', 'doi-factori-pornit' => 'Dubla autentificare pornită', 'doi-factori-oprit' => 'Dubla autentificare oprită', 'doi-factori-repornit' => 'Dubla autentificare cerută din nou', 'doi-factori-resetat' => 'Dubla autentificare resetată', 'doi-factori-coduri-noi' => 'Coduri de rezervă noi', 'securitate-reguli' => 'Reguli schimbate'];
 $log = '';
 foreach ($events as $ev) {
     $log .= '<li class="flex flex-wrap gap-x-3 border-t border-linie py-2 text-corp first:border-t-0"><span class="w-36 shrink-0 text-mic text-discret cifre">' . e(format_datetime((string) $ev['created_at'])) . '</span>'

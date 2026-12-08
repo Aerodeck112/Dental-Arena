@@ -856,6 +856,7 @@ const AUDIT_LABELS = [
     'cod-gresit' => 'Cod de autentificare greșit',
     'doi-factori-pornit' => 'Dubla autentificare pornită',
     'doi-factori-oprit' => 'Dubla autentificare oprită',
+    'doi-factori-repornit' => 'Dubla autentificare cerută din nou',
     'doi-factori-resetat' => 'Dubla autentificare resetată',
     'doi-factori-coduri-noi' => 'Coduri de rezervă noi',
     'securitate-reguli' => 'Regulile de securitate schimbate',

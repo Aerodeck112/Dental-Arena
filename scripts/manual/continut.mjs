@@ -54,6 +54,7 @@ ${pasi([
   `Notați sau tipăriți cele <strong>10 coduri de rezervă</strong>: fiecare merge o dată, în locul codului de pe telefon, dacă nu aveți telefonul. Nu se mai arată a doua oară.`,
 ])}
 ${sfat("Telefon pierdut sau schimbat, fără coduri de rezervă: VITIM vă resetează dubla autentificare (Setări → Securitate → Resetați) și o configurați din nou. Codul se schimbă la 30 de secunde; dacă nu e primit, verificați că ora telefonului se potrivește automat.")}
+${sfat("Cine nu se descurcă deloc cu aplicația de pe telefon: VITIM bifează în Utilizatori → cont → Dubla autentificare „Fără dubla autentificare”. Contul intră apoi doar cu e-mailul și parola, oricare ar fi regula.")}
 ${sfat("Fără niciun clic un timp (de obicei o oră), panoul vă scoate singur: un calculator lăsat deschis la recepție nu rămâne în cont.")}
 <h3>Ieșirea</h3>
 <p>Butonul ${b("Ieșire")} e jos, în meniul din stânga (pe telefon: în meniul de sus). Pe un calculator folosit de mai multe persoane, ieșiți de fiecare dată când plecați.</p>
