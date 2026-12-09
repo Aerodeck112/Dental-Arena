@@ -182,6 +182,9 @@ $sections[] = admin_section_open('De ce nu s-au programat', 'pierdute', 'Cereril
 $body = admin_header('Rapoarte', format_date($from) . ' – ' . format_date($to) . ($clinic !== null && isset($names[$clinic]) ? ' · ' . $names[$clinic] : (count($allowed) > 1 ? ' · ambele clinici' : '')) . '.')
     . (can('procedures.pay', $user) ? '<a href="' . e(admin_url('/admin/rapoarte/incasari', ['perioada' => 'zi', 'clinica' => $clinic])) . '" class="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-panou border-2 border-actiune bg-menta-pal p-4 hover:underline">'
         . '<span><span class="block text-h3 font-semibold">Raport încasări</span><span class="block text-corp text-discret">Pe o zi sau pe o lună: data, ora, pacientul, procedura, medicul, cine a încasat, modul de plată, suma și totalul. PDF și Excel.</span></span>'
+        . icon('chevron-right', 22) . '</a>'
+        . '<a href="' . e(admin_url('/admin/rapoarte/laborator', ['clinica' => $clinic])) . '" class="-mt-5 mb-8 flex flex-wrap items-center justify-between gap-3 rounded-panou border border-linie bg-suprafata p-4 hover:underline">'
+        . '<span><span class="block text-h3 font-semibold">Raport laborator</span><span class="block text-corp text-discret">Lucrările de laborator pe o lună sau o perioadă: data, pacientul, lucrarea și dintele, tipul, medicul, laboratorul și costul, cu totaluri pe laborator, tip și medic. PDF și Excel.</span></span>'
         . icon('chevron-right', 22) . '</a>' : '')
     . $form . $quick . $tiles
     . '<div class="flex flex-col gap-8">' . implode('', $sections) . '</div>';

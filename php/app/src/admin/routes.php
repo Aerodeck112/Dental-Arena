@@ -111,6 +111,7 @@ $routes = [
     '#^/admin/rapoarte$#' => ['rapoarte', null],
     '#^/admin/incasari-medici$#' => ['incasari-medici', 'admin'],
     '#^/admin/rapoarte/incasari$#' => ['raport-incasari', 'procedures.pay'],
+    '#^/admin/rapoarte/laborator$#' => ['raport-laborator', 'procedures.pay'],
     '#^/admin/gdpr$#' => ['gdpr', 'gdpr'],
     '#^/admin/jurnal$#' => ['jurnal', 'audit'],
     '#^/admin/servicii$#' => ['servicii', 'admin'],
