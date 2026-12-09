@@ -90,9 +90,10 @@ if (is_post() && $writable) {
         $insurerCats = insurer_categories();
         $serviceInsurer = $service && isset($service['category_id']) ? ($insurerCats[(string) db_value('SELECT name FROM categories WHERE id = ?', [(int) $service['category_id']])] ?? null) : null;
         if ($v['insurer'] === '' && $serviceInsurer !== null && trim($v['price']) === '' && trim($v['insurer_amount']) === '') {
+            [$patientPart, $insurerPart] = service_insurer_split($service);
             $v['insurer'] = $serviceInsurer;
-            $v['insurer_amount'] = $service['price_min'] !== null ? lei_input((int) $service['price_min']) : '';
-            $v['price'] = '0';
+            $v['insurer_amount'] = $insurerPart > 0 ? lei_input($insurerPart) : '';
+            $v['price'] = lei_input($patientPart);
         }
         $insurer = isset(PROC_INSURERS[$v['insurer']]) ? $v['insurer'] : null;
         try {
@@ -329,9 +330,11 @@ $opts = static function (string $selected) use ($priceList, $priceClinic, $clini
         $out .= '<optgroup label="' . e($cat . (isset($panelLists[$cat]) ? ' (prețuri doar în panou)' : '')) . '"' . (isset($panelLists[$cat]) ? ' data-mereu' : '') . '>';
         foreach ($items as $sid => $s) {
             $shown = $s['clinics'][$priceClinic] ?? $s['price'];
-            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . ($s['lab'] > 0 ? ' data-lab="' . e(lei_input($s['lab'])) . '"' : '') . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '')
+            // CAS / Medoc with both prices: the patient's and theirs (data-decont-lista).
+            $split = isset($insurerCats[$cat]) && $s['ins'] !== null;
+            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . ($s['lab'] > 0 ? ' data-lab="' . e(lei_input($s['lab'])) . '"' : '') . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '') . ($split ? ' data-decont-lista="' . e(lei_input($s['ins'])) . '"' : '')
                 . implode('', array_map(static fn ($lid, $pr) => ' data-pret-' . (int) $lid . '="' . e(lei_input((int) $pr)) . '"', array_keys($s['clinics']), $s['clinics']))
-                . ((string) $sid === $selected ? ' selected' : '') . '>' . e($s['name'] . ($shown !== null ? ' · ' . lei((int) $shown) : '')) . '</option>';
+                . ((string) $sid === $selected ? ' selected' : '') . '>' . e($s['name'] . ($split ? ' · pacientul ' . lei((int) ($shown ?? 0)) . ' + ' . PROC_INSURERS[$insurerCats[$cat]] . ' ' . lei($s['ins']) : ($shown !== null ? ' · ' . lei((int) $shown) : ''))) . '</option>';
         }
         $out .= '</optgroup>';
     }

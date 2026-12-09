@@ -228,8 +228,8 @@ function procedure_price_options(): array
 {
     $out = [];
     $clinic = service_clinic_prices();
-    foreach (db_all('SELECT s.id, s.name, s.price_min, s.lab_cost, s.public_visible, c.name AS category, c.public_visible AS category_visible FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id') as $s) {
-        $out[$s['category']][(int) $s['id']] = ['name' => $s['name'], 'price' => $s['price_min'] !== null ? (int) $s['price_min'] : null, 'lab' => (int) ($s['lab_cost'] ?? 0), 'clinics' => $clinic[(int) $s['id']] ?? [],
+    foreach (db_all('SELECT s.id, s.name, s.price_min, s.lab_cost, s.insurer_amount, s.public_visible, c.name AS category, c.public_visible AS category_visible FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id') as $s) {
+        $out[$s['category']][(int) $s['id']] = ['name' => $s['name'], 'price' => $s['price_min'] !== null ? (int) $s['price_min'] : null, 'lab' => (int) ($s['lab_cost'] ?? 0), 'ins' => $s['insurer_amount'] !== null ? (int) $s['insurer_amount'] : null, 'clinics' => $clinic[(int) $s['id']] ?? [],
             'panel_only' => (int) $s['public_visible'] === 0 || (int) $s['category_visible'] === 0];
     }
     return $out;
@@ -250,6 +250,19 @@ function procedure_panel_lists(array $options): array
 
 /** Who pays a part of a procedure besides the patient. */
 const PROC_INSURERS = ['cas' => 'CAS', 'medoc' => 'Medoc'];
+
+/**
+ * A service of the CAS / Medoc lists: what the patient pays and what CAS / Medoc settles. With both
+ * written in Servicii și prețuri, those; with only the list price (the earlier way), it is all
+ * theirs and the patient pays nothing on top.
+ *
+ * @return array{0:int,1:int} [patient, insurer], in bani
+ */
+function service_insurer_split(array $service): array
+{
+    $price = $service['price_min'] !== null ? (int) $service['price_min'] : 0;
+    return ($service['insurer_amount'] ?? null) !== null ? [$price, (int) $service['insurer_amount']] : [0, $price];
+}
 
 /**
  * The lists of services paid by CAS or Medoc: category name → 'cas' / 'medoc'. CAS: the services

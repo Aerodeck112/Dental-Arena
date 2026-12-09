@@ -270,21 +270,24 @@
       var price = document.getElementById(sel.getAttribute("data-pret-in") || "");
       var name = document.getElementById(sel.getAttribute("data-denumire-in") || "");
       var listPrice = opt.getAttribute("data-pret") || "";
-      // CAS / Medoc (data-decont, in a treatment plan): the list price is what they settle; the
-      // patient pays nothing on top until written. Another service empties what was filled in.
+      // CAS / Medoc (data-decont, in a treatment plan): with both prices in the list, the patient's
+      // and theirs (data-decont-lista); with one, it is what they settle and the patient pays
+      // nothing on top until written. Another service empties what was filled in.
       var kind = document.querySelector(sel.getAttribute("data-decont-tip") || "#nimic");
       var amount = document.querySelector(sel.getAttribute("data-decont-suma") || "#nimic");
       var decont = opt.getAttribute("data-decont") || "";
+      var theirs = opt.getAttribute("data-decont-lista");
       if (kind && amount) {
         if (!kind.value || kind.getAttribute("data-auto")) {
           kind.value = decont;
           kind.setAttribute("data-auto", "1");
         }
         if (!amount.value || amount.getAttribute("data-auto")) {
-          amount.value = decont && !/^0*([.,]0*)?$/.test(listPrice) ? listPrice : "";
+          var settled = theirs !== null ? theirs : listPrice;
+          amount.value = decont && !/^0*([.,]0*)?$/.test(settled) ? settled : "";
           amount.setAttribute("data-auto", "1");
         }
-        if (decont && kind.value === decont) listPrice = "0";
+        if (decont && kind.value === decont && theirs === null) listPrice = "0";
       }
       if (price && (!price.value || price.getAttribute("data-auto"))) {
         price.value = listPrice;
@@ -1107,8 +1110,9 @@
     if (!input || !opt) return;
     var clinic = sel.getAttribute("data-pret-clinica") ? document.querySelector(sel.getAttribute("data-pret-clinica")) : null;
     var price = (clinic && clinic.value && opt.getAttribute("data-pret-" + clinic.value)) || opt.getAttribute("data-pret") || "";
-    // CAS / Medoc (data-decont): the list price is what they pay; the patient, nothing on top
-    // until written. Another service: the CAS / Medoc fields filled in before are emptied.
+    // CAS / Medoc (data-decont): with both prices in the list, the patient's and theirs
+    // (data-decont-lista); with one, it is what they pay and the patient pays nothing on top until
+    // written. Another service: the CAS / Medoc fields filled in before are emptied.
     var kind = document.querySelector(sel.getAttribute("data-decont-tip") || "#nimic");
     var amount = document.querySelector(sel.getAttribute("data-decont-suma") || "#nimic");
     var decont = opt.getAttribute("data-decont") || "";
@@ -1118,10 +1122,11 @@
         field.setAttribute("data-auto", field.value);
       }
     };
+    var theirs = opt.getAttribute("data-decont-lista");
     if (kind && amount) {
       auto(kind, decont);
-      auto(amount, decont ? price : "");
-      if (decont) price = "0";
+      auto(amount, decont ? (theirs !== null ? theirs : price) : "");
+      if (decont && theirs === null) price = "0";
     }
     auto(input, price);
     // The service's usual laboratory cost (Servicii și prețuri), until typed by hand.

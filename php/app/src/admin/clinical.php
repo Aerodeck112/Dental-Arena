@@ -100,7 +100,7 @@ function item_status_chip(string $s): string
 function service_catalog(): array
 {
     static $rows = null;
-    return $rows ??= db_all('SELECT s.id, s.name, s.code, s.price_min, s.price_max, s.unit, s.lab_cost, c.name AS category FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id');
+    return $rows ??= db_all('SELECT s.id, s.name, s.code, s.price_min, s.price_max, s.unit, s.lab_cost, s.insurer_amount, c.name AS category FROM services s JOIN categories c ON c.id = s.category_id ORDER BY c.sort_order, s.sort_order, s.id');
 }
 
 /** A <select> of services with <optgroup> per category; each option carries its price (data-pret). */
@@ -118,8 +118,10 @@ function service_select(string $name, string $label, ?int $value, array $o = [])
         $html .= '<optgroup label="' . e($cat) . '">';
         foreach ($list as $s) {
             $price = $s['price_min'] !== null ? (int) $s['price_min'] : null;
-            $html .= '<option value="' . (int) $s['id'] . '" data-pret="' . e(lei_input($price)) . '" data-denumire="' . e($s['name']) . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . e($insurerCats[$cat]) . '"' : '') . ((int) ($s['lab_cost'] ?? 0) > 0 ? ' data-lab="' . e(lei_input((int) $s['lab_cost'])) . '"' : '') . ((int) $s['id'] === $value ? ' selected' : '') . '>'
-                . e($s['name'] . ($price !== null ? ' · ' . format_amount($price) . ' lei' : '')) . '</option>';
+            // CAS / Medoc with both prices: the patient's (data-pret) and theirs (data-decont-lista).
+            $split = isset($insurerCats[$cat]) && $s['insurer_amount'] !== null;
+            $html .= '<option value="' . (int) $s['id'] . '" data-pret="' . e(lei_input($price)) . '" data-denumire="' . e($s['name']) . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . e($insurerCats[$cat]) . '"' : '') . ($split ? ' data-decont-lista="' . e(lei_input((int) $s['insurer_amount'])) . '"' : '') . ((int) ($s['lab_cost'] ?? 0) > 0 ? ' data-lab="' . e(lei_input((int) $s['lab_cost'])) . '"' : '') . ((int) $s['id'] === $value ? ' selected' : '') . '>'
+                . e($s['name'] . ($split ? ' · pacientul ' . format_amount($price ?? 0) . ' lei + ' . PROC_INSURERS[$insurerCats[$cat]] . ' ' . format_amount((int) $s['insurer_amount']) . ' lei' : ($price !== null ? ' · ' . format_amount($price) . ' lei' : ''))) . '</option>';
         }
         $html .= '</optgroup>';
     }

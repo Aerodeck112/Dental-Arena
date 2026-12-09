@@ -22,7 +22,6 @@ const ADMIN_NAV = [
     ['/admin/proceduri', 'Proceduri', 'clipboard-list', 'procedures'],
     ['/admin/casa', 'Casa', 'wallet', 'procedures.pay'],
     ['/admin/facturi', 'Facturi', 'receipt', 'billing'],
-    ['/admin/incasari', 'Încasări', 'wallet', 'billing'],
     ['/admin/mesaje', 'Mesaje', 'message-square', null],
     ['/admin/rapoarte', 'Rapoarte', 'chart', null],
     ['/admin/incasari-medici', 'Încasări medici', 'percent', 'admin'],
