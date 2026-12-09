@@ -2,7 +2,7 @@
 /**
  * /admin/incasari-medici (administrators, behind its own password, 010203 at first): for a month,
  * what each doctor's works brought in, the laboratory taken off, the percent and what the doctor
- * gets. Each doctor has three percents (Stomatologie, CAS, Specialist); each work's percent, kind
+ * gets. Each doctor has a percent for each kind of work (Stomatologie, CAS, Medoc, Specialist); each work's percent, kind
  * and laboratory can be changed here; so can the rules (the thresholds of the month, the kind of
  * each service, the general percents) and the password.
  */
@@ -139,8 +139,8 @@ if (is_post()) {
                 $categoryRates[(int) $cat] = $rateIn((string) $r);
             }
         }
-        $saved = ['tiers' => $tiers ?: [[0, 30], [30000, 45]], 'mode' => post('mod') === 'progresiv' ? 'progresiv' : 'tot', 'groups' => $groups, 'category_rates' => $categoryRates, 'rev' => 2,
-            'defaults' => ['cas' => $rateIn(post('general_cas')), 'specialist' => $rateIn(post('general_specialist'))], 'special' => []];
+        $saved = ['tiers' => $tiers ?: [[0, 30], [30000, 45]], 'mode' => post('mod') === 'progresiv' ? 'progresiv' : 'tot', 'groups' => $groups, 'category_rates' => $categoryRates, 'rev' => 3,
+            'defaults' => ['cas' => $rateIn(post('general_cas')), 'medoc' => $rateIn(post('general_medoc')), 'specialist' => $rateIn(post('general_specialist'))], 'special' => []];
         $newPin = trim(post('pin_nou'));
         if ($newPin !== '') {
             if (!preg_match('/^\S{4,32}$/', $newPin)) {
@@ -151,7 +151,7 @@ if (is_post()) {
         }
         if ($error === null) {
             $savePay($saved);
-            audit('incasari-medici-reguli', 'praguri ' . implode(', ', array_map(static fn ($t) => 'de la ' . number_format($t[0], 0, ',', '.') . ' lei: ' . $t[1] . '%', $saved['tiers'])) . '; CAS ' . ($saved['defaults']['cas'] ?? '—') . '%, specialist ' . ($saved['defaults']['specialist'] === null ? 'pragul' : $saved['defaults']['specialist'] . '%') . ($newPin !== '' ? '; parolă nouă' : ''));
+            audit('incasari-medici-reguli', 'praguri ' . implode(', ', array_map(static fn ($t) => 'de la ' . number_format($t[0], 0, ',', '.') . ' lei: ' . $t[1] . '%', $saved['tiers'])) . '; CAS ' . ($saved['defaults']['cas'] ?? '—') . '%, Medoc ' . ($saved['defaults']['medoc'] ?? '—') . '%, specialist ' . ($saved['defaults']['specialist'] === null ? 'pragul' : $saved['defaults']['specialist'] . '%') . ($newPin !== '' ? '; parolă nouă' : ''));
             flash('Regulile au fost salvate.' . ($newPin !== '' ? ' Parola secțiunii e schimbată.' : ''));
             redirect(admin_url($back, $filters) . '#reguli');
         }
@@ -254,7 +254,7 @@ foreach ($data as $d => $doc) {
         . '<span class="text-corp">Încasat ' . $money($paid) . ' · laborator ' . $money($doc['lab']) . ' · <strong>de plată ' . $money($doc['share']) . '</strong></span></summary>'
         . $ratesForm
         . ($lines !== '' ? '<form method="post" class="border-t border-linie p-4">' . csrf_field() . '<input type="hidden" name="op" value="linii"><input type="hidden" name="medic" value="' . $d . '">'
-            . '<p class="mb-3 text-mic text-discret">Pragul lunii: ' . $money($doc['gross']) . ' (încasat la Stomatologie și Specialist, fără CAS, după scăderea laboratorului) → ' . e($pct($doc['tier_rate'])) . '. Tipul lucrării vine din serviciul ei; se poate schimba aici. Procentul gol = al medicului pentru acel tip; scris = doar pentru acea lucrare. Laboratorul e costul întreg al lucrării; în calcul intră partea plătită în lună.</p>'
+            . '<p class="mb-3 text-mic text-discret">Pragul lunii: ' . $money($doc['gross']) . ' (încasat la Stomatologie și Specialist, fără CAS și Medoc, după scăderea laboratorului) → ' . e($pct($doc['tier_rate'])) . '. Tipul lucrării vine din serviciul ei; se poate schimba aici. Procentul gol = al medicului pentru acel tip; scris = doar pentru acea lucrare. Laboratorul e costul întreg al lucrării; în calcul intră partea plătită în lună.</p>'
             . '<div class="relative overflow-x-auto"><table class="w-full min-w-[48rem] border-collapse text-corp"><thead><tr><th scope="col" class="' . $th . '">Pacientul</th><th scope="col" class="' . $th . '">Lucrarea</th><th scope="col" class="' . $th . ' text-right">Încasat</th><th scope="col" class="' . $th . '">Laboratorul lucrării</th><th scope="col" class="' . $th . '">Procent</th><th scope="col" class="' . $th . ' text-right">Baza</th><th scope="col" class="' . $th . ' text-right">Medicului</th></tr></thead><tbody>' . $lines . '</tbody>'
             . '<tfoot><tr class="border-t-2 border-cerneala font-semibold"><td colspan="2" class="px-3 py-2">Total</td><td class="cifre px-3 py-2 text-right">' . $money($paid) . '<span class="block text-mic font-normal text-discret">− laborator ' . $money($doc['lab']) . '</span></td><td colspan="2"></td><td class="cifre px-3 py-2 text-right">' . $money($doc['base']) . '</td><td class="cifre px-3 py-2 text-right">' . $money($doc['share']) . '</td></tr></tfoot></table></div>'
             . '<p class="mt-3 print:hidden"><button type="submit" class="' . e(btn('primary')) . '">Salvați tipurile, procentele și laboratoarele</button></p></form>'
@@ -280,11 +280,12 @@ foreach (db_all('SELECT id, name FROM categories ORDER BY sort_order, name') as 
 $rulesBox = '<details id="reguli" class="rounded-panou border border-linie bg-suprafata p-4 print:hidden"' . (post('op') === 'reguli' ? ' open' : '') . '><summary class="cursor-pointer text-h3 font-semibold">Regulile de calcul și parola</summary>'
     . '<form method="post" class="mt-4 flex flex-col gap-6">' . csrf_field() . '<input type="hidden" name="op" value="reguli">'
     . ($error !== null && post('op') === 'reguli' ? '<p role="alert" class="rounded-panou bg-carmin-pal p-3 font-medium text-carmin">' . e($error) . '</p>' : '')
-    . '<fieldset class="flex flex-col gap-2"><legend class="mb-1 text-control font-medium">Pragurile lunii, pentru Stomatologie (și Specialist, dacă nu are procent general), după cât a încasat medicul în lună fără CAS, după scăderea laboratorului</legend>' . $tierRows
+    . '<fieldset class="flex flex-col gap-2"><legend class="mb-1 text-control font-medium">Pragurile lunii, pentru Stomatologie (și Specialist, dacă nu are procent general), după cât a încasat medicul în lună fără CAS și Medoc, după scăderea laboratorului</legend>' . $tierRows
     . '<p class="text-mic text-discret">Un rând gol nu se ia în seamă. Primul prag pornește de la 0.</p></fieldset>'
     . radio_group('mod', 'Cum se aplică pragul', ['tot' => ['label' => 'Pe toată suma lunii', 'description' => 'De exemplu 35.000 lei încasați: 45% din tot.'], 'progresiv' => ['label' => 'Pe tranșe', 'description' => 'De exemplu 35.000 lei: 30% din primii 30.000 și 45% din ultimii 5.000.']], ['value' => $rules['mode']])
     . '<div class="grid gap-4 sm:grid-cols-2">'
     . text_field('general_cas', 'CAS: procentul general (%)', ['value' => $num($rules['defaults']['cas']), 'inputmode' => 'decimal', 'hint' => 'Pentru medicii fără procent CAS propriu. Gol = pragul lunii.'])
+    . text_field('general_medoc', 'Medoc: procentul general (%)', ['value' => $num($rules['defaults']['medoc']), 'inputmode' => 'decimal', 'hint' => 'Pentru medicii fără procent Medoc propriu. Gol = pragul lunii.'])
     . text_field('general_specialist', 'Specialist: procentul general (%)', ['value' => $num($rules['defaults']['specialist']), 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Pentru medicii fără procent de specialist propriu. Gol = pragul lunii.'])
     . '</div>'
     . '<fieldset><legend class="mb-1 text-control font-medium">Tipul fiecărui serviciu și procentul lui propriu</legend><p class="mb-2 text-mic text-discret">Procentul propriu (de exemplu Ortodonție 65%) se aplică tuturor medicilor, înaintea procentelor lor; gol = după tipul serviciului.</p><div class="rounded-panou border border-linie px-3">' . $serviceRows . '</div>'
@@ -293,7 +294,7 @@ $rulesBox = '<details id="reguli" class="rounded-panou border border-linie bg-su
     . '<div><button type="submit" class="' . e(btn('primary')) . '">Salvați regulile</button></div></form></details>';
 
 $body = admin_header('Încasări medici: ' . RO_MONTHS[(int) substr($month, 5, 2) - 1] . ' ' . substr($month, 0, 4),
-        'Din fiecare sumă încasată pe lucrarea unui medic se scade laboratorul; medicul primește procentul din rest, după tipul lucrării: Stomatologie, CAS sau Specialist.',
+        'Din fiecare sumă încasată pe lucrarea unui medic se scade laboratorul; medicul primește procentul din rest, după tipul lucrării: Stomatologie, CAS, Medoc sau Specialist.',
         '<form method="post" class="print:hidden">' . csrf_field() . '<input type="hidden" name="op" value="inchide"><button type="submit" class="' . e(btn('secondary')) . '">' . icon('lock', 18) . 'Închideți secțiunea</button></form>')
     . ($error !== null && post('op') === 'linii' ? '<p role="alert" class="mb-4 rounded-panou bg-carmin-pal p-3 font-medium text-carmin">' . e($error) . '</p>' : '')
     . $form . $summary

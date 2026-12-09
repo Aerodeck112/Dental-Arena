@@ -279,7 +279,7 @@ function service_insurer_split(array $service, string $insurer): array
 
 /**
  * The lists of services paid by CAS or Medoc: category name → 'cas' / 'medoc'. CAS: the services
- * marked CAS in Încasări medici (or named so); Medoc: the Medoc list.
+ * marked CAS in Încasări medici (or named so); Medoc: the Medoc list (or marked Medoc there).
  *
  * @return array<string,string>
  */
@@ -290,8 +290,8 @@ function insurer_categories(): array
     foreach (db_all('SELECT id, slug, name FROM categories') as $c) {
         if ($c['slug'] === 'servicii-medoc' || stripos((string) $c['name'], 'medoc') !== false) {
             $out[(string) $c['name']] = 'medoc';
-        } elseif (($groups[(int) $c['id']] ?? null) === 'cas') {
-            $out[(string) $c['name']] = 'cas';
+        } elseif (in_array($groups[(int) $c['id']] ?? null, ['cas', 'medoc'], true)) {
+            $out[(string) $c['name']] = $groups[(int) $c['id']];
         }
     }
     return $out;

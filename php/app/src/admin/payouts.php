@@ -3,8 +3,8 @@
  * The doctors' share of what was collected (Încasări medici): for a month, each payment on a
  * doctor's procedure, minus its part of the laboratory, gives the base; the doctor gets a percent
  * of it: the one set on the procedure, else its service's own percent (Ortodonție: 65%), else the
- * doctor's percent for the kind of work (Stomatologie, CAS, Specialist), else the general one
- * (CAS 40%), else the month's threshold (up to 30.000 lei after the laboratory: 30%, over: 45%).
+ * doctor's percent for the kind of work (Stomatologie, CAS, Medoc, Specialist), else the general
+ * one (CAS 40%; Medoc as CAS until set), else the month's threshold (up to 30.000 lei after the laboratory: 30%, over: 45%).
  * All of it editable.
  * The page asks its own password (010203 at first) besides the account.
  */
@@ -13,8 +13,8 @@ declare(strict_types=1);
 const PAYOUT_PIN_DEFAULT = '010203';
 const PAYOUT_PIN_MINUTES = 30;
 
-/** The three kinds of work, each with its percent per doctor. */
-const PAY_GROUPS = ['stomatologie' => 'Stomatologie', 'cas' => 'CAS', 'specialist' => 'Specialist'];
+/** The kinds of work, each with its percent per doctor. */
+const PAY_GROUPS = ['stomatologie' => 'Stomatologie', 'cas' => 'CAS', 'medoc' => 'Medoc', 'specialist' => 'Specialist'];
 
 /**
  * The rules: thresholds [[from lei, percent], …] and how they apply; the kind of each service
@@ -47,6 +47,10 @@ function payout_settings(): array
         if ($rev < 2 && $c['slug'] === 'implantologie' && ($groups[(int) $c['id']] ?? null) === 'specialist') {
             unset($groups[(int) $c['id']]);
         }
+        // Medoc became a kind of its own (revision 3): the Medoc list, saved before as Stomatologie, is Medoc.
+        if ($rev < 3 && payout_is_medoc($c) && ($groups[(int) $c['id']] ?? null) === 'stomatologie') {
+            unset($groups[(int) $c['id']]);
+        }
     }
     // The service's own percent: at first 65% on orthodontics.
     if ($ownRates === null) {
@@ -64,6 +68,7 @@ function payout_settings(): array
         $old = array_column((array) ($s['special'] ?? []), 'rate', 'category_id');
         $groups[(int) $c['id']] = match (true) {
             isset($old[(int) $c['id']]) || preg_match('/(^|[^\p{L}])CAS([^\p{L}]|$)|Casa Na/u', (string) $c['name']) || str_contains((string) $c['slug'], 'casa-nationala') => 'cas',
+            payout_is_medoc($c) => 'medoc',
             in_array($c['slug'], ['chirurgie-dento-alveolara', 'ortodontie'], true) => 'specialist',
             default => 'stomatologie',
         };
@@ -74,6 +79,8 @@ function payout_settings(): array
     $firstSpecial = (array) ($s['special'] ?? []);
     $defaults = [
         'cas' => $rate($s['defaults']['cas'] ?? ($firstSpecial[0]['rate'] ?? 40)),
+        // Medoc: until set (rules saved before it), the CAS percent.
+        'medoc' => is_array($s['defaults'] ?? null) && array_key_exists('medoc', $s['defaults']) ? $rate($s['defaults']['medoc']) : $rate($s['defaults']['cas'] ?? ($firstSpecial[0]['rate'] ?? 40)),
         'specialist' => $rate($s['defaults']['specialist'] ?? null),
     ];
     $categoryRates = [];
@@ -97,6 +104,12 @@ function payout_settings(): array
         'doctors' => $doctors,
         'pin_hash' => (string) ($s['pin_hash'] ?? ''),
     ];
+}
+
+/** The Medoc list (Servicii prin contract cu MEDOC). */
+function payout_is_medoc(array $category): bool
+{
+    return $category['slug'] === 'servicii-medoc' || stripos((string) $category['name'], 'medoc') !== false;
 }
 
 function payout_pin_check(string $pin): bool
@@ -178,15 +191,15 @@ function payout_month(string $month, array $locationIds, ?int $ledger = 0): arra
         $amount = (int) $r['amount'];
         // The laboratory in proportion to what was paid (all of it once the work is paid in full).
         $lab = $value > 0 ? min($amount, (int) round((int) $r['lab_cost'] * $amount / $value)) : 0;
-        // The kind: set on the work, else its service's, else CAS for a work paid by CAS, else Stomatologie.
-        $byService = $r['category_id'] !== null ? ($rules['groups'][(int) $r['category_id']] ?? 'stomatologie') : ($r['insurer'] === 'cas' ? 'cas' : 'stomatologie');
+        // The kind: set on the work, else its service's, else CAS / Medoc for a work they pay, else Stomatologie.
+        $byService = $r['category_id'] !== null ? ($rules['groups'][(int) $r['category_id']] ?? 'stomatologie') : (in_array($r['insurer'], ['cas', 'medoc'], true) ? $r['insurer'] : 'stomatologie');
         $group = isset(PAY_GROUPS[(string) $r['pay_group']]) ? (string) $r['pay_group'] : $byService;
         $out[$d]['lines'][] = $r + ['paid' => $amount, 'lab' => $lab, 'base' => max(0, $amount - $lab), 'group' => $group, 'group_auto' => $byService];
         $out[$d]['by_group'][$group] += $amount;
         $out[$d]['base_by_group'][$group] += max(0, $amount - $lab);
     }
     foreach ($out as $d => &$doc) {
-        // The threshold of the month: on what the doctor collected outside CAS, after the laboratory.
+        // The threshold of the month: on what the doctor collected outside CAS and Medoc, after the laboratory.
         $doc['gross'] = $doc['base_by_group']['stomatologie'] + $doc['base_by_group']['specialist'];
         $doc['tier_rate'] = payout_tier_rate($doc['gross'], $rules);
         $doc['rates'] = payout_doctor_rates($d, $doc['tier_rate'], $rules);
@@ -221,7 +234,7 @@ function payout_month(string $month, array $locationIds, ?int $ledger = 0): arra
 }
 
 /**
- * A doctor's three percents for the month: the doctor's own, else the general one (CAS 40%;
+ * A doctor's percents for the month: the doctor's own, else the general one (CAS 40%; Medoc;
  * Specialist when set), else the threshold's. @return array<string,array{rate:float,from:string}>
  */
 function payout_doctor_rates(int $doctorId, float $tierRate, array $rules): array
