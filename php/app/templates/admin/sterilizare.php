@@ -92,10 +92,11 @@ foreach ($allowed as $l) {
     $clinicOptions[(string) $l] = $names[$l];
 }
 $rows = '';
-$posted = (array) ($_POST['plic'] ?? []);
-for ($i = 0; $i < 10; $i++) {
+$posted = array_values((array) ($_POST['plic'] ?? []));
+// Ten rows to start with; „Încă un rând” (admin.js) adds more, and the rows sent come back on an error.
+for ($i = 0, $n = min(60, max(10, count($posted))); $i < $n; $i++) {
     $c = (string) ($posted[$i]['continut'] ?? '');
-    $rows .= '<div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">'
+    $rows .= '<div data-plic-rand class="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">'
         . '<input name="plic[' . $i . '][continut]" value="' . e($c) . '" list="continuturi" maxlength="120" aria-label="Conținutul plicului ' . ($i + 1) . '" placeholder="Conținutul (sau alegeți dedesubt)" class="' . e(input_classes('h-control')) . '">'
         . '<input name="plic[' . $i . '][nr]" value="' . e((string) ($posted[$i]['nr'] ?? '')) . '" inputmode="numeric" aria-label="Câte plicuri" placeholder="Câte" class="' . e(input_classes('h-control')) . ' cifre"></div>';
 }
@@ -109,7 +110,9 @@ $form = admin_section_open('Ciclu nou', 'ciclu-nou', 'După fiecare ciclu al aut
     . '</div>'
     . '<fieldset id="field-plic" tabindex="-1" class="flex flex-col gap-2"><legend class="mb-1 text-control font-medium">Plicurile</legend>'
     . '<datalist id="continuturi">' . implode('', array_map(static fn ($c) => '<option value="' . e($c) . '">', $contents)) . '</datalist>'
-    . $rows . field_error('field-plic-error', $errors['plic'] ?? null)
+    . '<div data-plic-randuri class="flex flex-col gap-2">' . $rows . '</div>'
+    . '<div><button type="button" data-plic-adauga class="' . e(btn('secondary', 's')) . '">' . icon('plus', 16) . 'Încă un rând</button></div>'
+    . field_error('field-plic-error', $errors['plic'] ?? null)
     // The usual contents as buttons: a click puts it in the first empty row, again adds one more pouch.
     . ($contents !== [] ? '<p class="mt-2 text-mic text-discret">Alegeți repede (un clic = un plic) · <a class="text-link underline" href="/admin/sterilizare/continuturi">schimbați lista</a>:</p><div class="flex flex-wrap gap-1.5" data-plic-continuturi>'
         . implode('', array_map(static fn ($c) => '<button type="button" data-continut="' . e($c) . '" class="rounded-chip border border-linie-control bg-suprafata px-2.5 py-1 text-mic hover:bg-menta-pal">' . e($c) . '</button>', $contents)) . '</div>' : '')

@@ -151,7 +151,7 @@ foreach (steril_patient_packs($pid) as $k) {
 }
 $packCount = substr_count($packRows, '<li ');
 // „Scanați eticheta”: the camera reads the QR of each label (admin.js, with the browser's own code
-// reader); where the browser has none (iPhone), the dialog says how to do it with the Camera app.
+// reader or jsQR on iPhone); without a camera, the dialog says how to do it with the Camera app.
 $scanner = $writable ? '<dialog data-scaner aria-labelledby="scaner-titlu" class="da-overlay fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-fundal p-0 text-cerneala sm:inset-auto sm:m-auto sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:rounded-panou sm:border sm:border-linie">'
     . '<div class="flex h-full flex-col gap-3 overflow-y-auto p-4">'
     . '<div class="flex items-center justify-between gap-3"><h2 id="scaner-titlu" class="text-h3 font-semibold">Scanați etichetele</h2>'
@@ -167,7 +167,7 @@ $scanner = $writable ? '<dialog data-scaner aria-labelledby="scaner-titlu" class
     . '</div></dialog>' : '';
 $packs = admin_section_open('Plicurile folosite', 'plicuri', 'Etichetele plicurilor deschise la pacient, în locul fișei de hârtie: scanați codul QR de pe etichetă cu camera, citiți-l cu cititorul de coduri sau scrieți codul.')
     . ($writable ? '<div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">'
-        . '<button type="button" data-scaner-deschide data-scaner-url="' . e($base) . '" data-scaner-csrf="' . e(csrf_token()) . '" class="' . e(btn('primary')) . '">' . admin_icon('camera', 18) . 'Scanați eticheta</button>'
+        . '<button type="button" data-scaner-deschide data-scaner-url="' . e($base) . '" data-scaner-csrf="' . e(csrf_token()) . '" data-scaner-qr="' . e(asset(is_file(PUBLIC_DIR . '/assets/jsqr.min.js') ? '/assets/jsqr.min.js' : '/assets/jsqr.js')) . '" class="' . e(btn('primary')) . '">' . admin_icon('camera', 18) . 'Scanați eticheta</button>'
         . '<form method="post" novalidate class="flex min-w-0 flex-col gap-3 sm:flex-1 sm:flex-row sm:items-end">' . csrf_field() . '<input type="hidden" name="op" value="plic">'
         . text_field('cod', 'Codul plicului', ['value' => $packError !== null ? post('cod') : '', 'placeholder' => 'de exemplu C26-0034-03', 'autocomplete' => 'off', 'error' => $packError, 'class' => 'min-w-0 sm:flex-1'])
         . '<button type="submit" class="' . e(btn('secondary')) . '">Treceți plicul</button></form></div>' . $scanner : '')

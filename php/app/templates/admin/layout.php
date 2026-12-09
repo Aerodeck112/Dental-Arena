@@ -99,7 +99,7 @@ function admin_page(string $title, string $body, ?array $user = null): void
 <div class="<?= $user ? 'lg:grid lg:min-h-dvh lg:grid-cols-[16rem_1fr]' : '' ?>">
 <?php if ($user) { ?>
   <header class="border-b border-linie bg-suprafata lg:border-r lg:border-b-0">
-    <div class="flex items-center justify-between gap-3 px-4 py-3 lg:sticky lg:top-0 lg:flex-col lg:items-stretch lg:px-4 lg:py-6">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:overflow-y-auto lg:overscroll-contain lg:px-4 lg:py-6">
       <a href="/admin" class="inline-flex items-center gap-2 dark:rounded-control dark:bg-white dark:px-2 dark:py-1" aria-label="Panou Dental Arena, acasă"><?= logo('h-9 w-auto lg:h-11', true, '120px') ?></a>
       <details class="group relative lg:hidden" data-meniu-panou>
         <summary class="inline-flex min-h-control list-none items-center gap-2 rounded-control px-3 font-medium hover:bg-adancit"><?= icon('menu', 22) ?>Meniu</summary>

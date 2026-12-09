@@ -184,8 +184,32 @@
       });
     }
   });
-  // Sterilization, a new cycle: a usual content clicked goes in the first empty row (one pouch),
-  // or adds one more pouch to the row that has it already.
+  // Sterilization, a new cycle: „Încă un rând” adds an empty row of pouches (a copy of the last one).
+  var addPackRow = function (form) {
+    var wrap = form.querySelector("[data-plic-randuri]");
+    var all = wrap.querySelectorAll("[data-plic-rand]");
+    if (all.length >= 60) {
+      alert("Cel mult 60 de rânduri. Măriți numărul la un rând sau înregistrați ciclul.");
+      return null;
+    }
+    var i = all.length;
+    var row = all[all.length - 1].cloneNode(true);
+    Array.prototype.forEach.call(row.querySelectorAll("input"), function (inp) {
+      inp.name = inp.name.replace(/^plic\[\d+\]/, "plic[" + i + "]");
+      inp.value = "";
+      if (/\[continut\]$/.test(inp.name)) inp.setAttribute("aria-label", "Conținutul plicului " + (i + 1));
+    });
+    wrap.appendChild(row);
+    return row;
+  };
+  Array.prototype.forEach.call(document.querySelectorAll("[data-plic-adauga]"), function (b) {
+    b.addEventListener("click", function () {
+      var row = addPackRow(b.closest("form"));
+      if (row) row.querySelector("input").focus();
+    });
+  });
+  // A usual content clicked goes in the first empty row (one pouch), or adds one more pouch to the
+  // row that has it already; with every row full, a new row is added for it.
   Array.prototype.forEach.call(document.querySelectorAll("[data-plic-continuturi]"), function (box) {
     var form = box.closest("form");
     box.addEventListener("click", function (e) {
@@ -198,8 +222,9 @@
       var row = rows.filter(function (r) { return r.c.value.trim().toLowerCase() === name.toLowerCase(); })[0]
         || rows.filter(function (r) { return r.c.value.trim() === ""; })[0];
       if (!row) {
-        alert("Toate rândurile sunt pline. Măriți numărul la un rând sau înregistrați ciclul.");
-        return;
+        var added = addPackRow(form);
+        if (!added) return;
+        row = { c: added.querySelector("input[name$='[continut]']"), n: added.querySelector("input[name$='[nr]']") };
       }
       row.c.value = name;
       row.n.value = String((parseInt(row.n.value, 10) || 0) + 1);
@@ -751,14 +776,16 @@
   }
 
   // „Sterilizare” of a patient: „Scanați eticheta” reads the QR on the pouches' labels with the camera
-  // (the browser's own code reader, BarcodeDetector: Android, Chrome) and notes each pouch on the
-  // patient as soon as it is read, one after the other. Where the browser has no reader (iPhone),
-  // the dialog says how to scan with the Camera app instead.
+  // and notes each pouch on the patient as soon as it is read, one after the other. The reader is
+  // the browser's own (BarcodeDetector: Android, Chrome) or, where there is none (Safari on iPhone,
+  // Firefox), jsQR (assets/jsqr.min.js), loaded only then. Without a camera the dialog says how to
+  // scan with the Camera app instead.
   var scanOpen = document.querySelector("[data-scaner-deschide]");
   var scanDlg = document.querySelector("[data-scaner]");
   if (scanOpen && scanDlg && scanDlg.showModal && window.fetch) {
     var scanUrl = scanOpen.getAttribute("data-scaner-url");
     var scanCsrf = scanOpen.getAttribute("data-scaner-csrf");
+    var scanLib = scanOpen.getAttribute("data-scaner-qr");
     var video = scanDlg.querySelector("[data-scaner-video]");
     var frame = scanDlg.querySelector("[data-scaner-cadru]");
     var status = scanDlg.querySelector("[data-scaner-stare]");
@@ -833,6 +860,44 @@
           say("Plicul " + code + " nu s-a putut trimite. Verificați internetul; scanați-l din nou.");
         });
     };
+    // The browser's own reader when it reads QR codes, otherwise jsQR on frames of the video.
+    var nativeReader = function () {
+      if (!("BarcodeDetector" in window)) return Promise.resolve(null);
+      return window.BarcodeDetector.getSupportedFormats()
+        .then(function (formats) { return formats.indexOf("qr_code") === -1 ? null : new window.BarcodeDetector({ formats: ["qr_code"] }); })
+        .catch(function () { return null; });
+    };
+    var jsqrLoad = null;
+    var jsqrReader = function () {
+      jsqrLoad = jsqrLoad || new Promise(function (resolve, reject) {
+        if (window.jsQR) return resolve();
+        var sc = document.createElement("script");
+        sc.src = scanLib;
+        sc.onload = function () { resolve(); };
+        sc.onerror = function () { jsqrLoad = null; reject(new Error("fara-qr")); };
+        document.head.appendChild(sc);
+      });
+      return jsqrLoad.then(function () {
+        if (!window.jsQR) throw new Error("fara-qr");
+        var canvas = document.createElement("canvas");
+        var ctx2d = canvas.getContext("2d", { willReadFrequently: true });
+        return {
+          detect: function (v) {
+            // A frame at most 800 pixels wide is enough for a label and quick on a phone.
+            var w = v.videoWidth;
+            var h = v.videoHeight;
+            if (!w || !h) return Promise.resolve([]);
+            var k = Math.min(1, 800 / Math.max(w, h));
+            canvas.width = Math.round(w * k);
+            canvas.height = Math.round(h * k);
+            ctx2d.drawImage(v, 0, 0, canvas.width, canvas.height);
+            var img = ctx2d.getImageData(0, 0, canvas.width, canvas.height);
+            var code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+            return Promise.resolve(code && code.data ? [{ rawValue: code.data }] : []);
+          }
+        };
+      });
+    };
     var tick = function () {
       if (!stream) return;
       if (busy || video.readyState < 2) {
@@ -856,14 +921,14 @@
       frame.hidden = false;
       without.hidden = true;
       say("Pornesc camera…");
-      if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        noReader("Acest browser nu poate citi codurile QR cu camera.");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        noReader("Acest browser nu poate porni camera.");
         return;
       }
-      window.BarcodeDetector.getSupportedFormats()
-        .then(function (formats) {
-          if (formats.indexOf("qr_code") === -1) throw new Error("fara-qr");
-          detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      nativeReader()
+        .then(function (r) { return r || jsqrReader(); })
+        .then(function (r) {
+          detector = r;
           return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
         })
         .then(function (s) {
@@ -887,7 +952,7 @@
           } else if (name === "NotFoundError" || name === "OverconstrainedError") {
             noReader("Nu găsesc nicio cameră pe acest dispozitiv.");
           } else {
-            noReader(err && err.message === "fara-qr" ? "Acest browser nu poate citi codurile QR cu camera." : "Camera nu a pornit.");
+            noReader(err && err.message === "fara-qr" ? "Cititorul de coduri nu s-a încărcat. Verificați internetul sau scanați cu aplicația Cameră." : "Camera nu a pornit.");
           }
         });
     };
