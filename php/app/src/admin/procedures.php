@@ -252,16 +252,29 @@ function procedure_panel_lists(array $options): array
 const PROC_INSURERS = ['cas' => 'CAS', 'medoc' => 'Medoc'];
 
 /**
- * A service of the CAS / Medoc lists: what the patient pays and what CAS / Medoc settles. With both
- * written in Servicii și prețuri, those; with only the list price (the earlier way), it is all
- * theirs and the patient pays nothing on top.
- *
- * @return array{0:int,1:int} [patient, insurer], in bani
+ * What CAS / Medoc settles for a service of their list, as written in Servicii și prețuri (the
+ * list price is then what the patient pays). Not written yet (the earlier way): CAS settles the
+ * list price and the patient pays nothing; Medoc's contract list has what the patient pays, so
+ * Medoc's part is 0 until written.
  */
-function service_insurer_split(array $service): array
+function service_insurer_amount(array $service, string $insurer): int
+{
+    if (($service['insurer_amount'] ?? null) !== null) {
+        return (int) $service['insurer_amount'];
+    }
+    return $insurer === 'medoc' ? 0 : (int) ($service['price_min'] ?? 0);
+}
+
+/**
+ * A service of the CAS / Medoc lists: [what the patient pays, what CAS / Medoc settles], in bani.
+ *
+ * @return array{0:int,1:int}
+ */
+function service_insurer_split(array $service, string $insurer): array
 {
     $price = $service['price_min'] !== null ? (int) $service['price_min'] : 0;
-    return ($service['insurer_amount'] ?? null) !== null ? [$price, (int) $service['insurer_amount']] : [0, $price];
+    $theirs = service_insurer_amount($service, $insurer);
+    return ($service['insurer_amount'] ?? null) === null && $insurer !== 'medoc' ? [0, $theirs] : [$price, $theirs];
 }
 
 /**

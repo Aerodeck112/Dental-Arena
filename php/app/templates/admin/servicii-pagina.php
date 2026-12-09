@@ -217,8 +217,9 @@ foreach ($rows as $i => $s) {
     foreach ($unitOptions as $k => $l) {
         $units .= '<option value="' . e($k) . '"' . ($val('unit', $s['unit'] ?? '') === (string) $k ? ' selected' : '') . '>' . e($l) . '</option>';
     }
-    // CAS / Medoc, a row with only the list price (the earlier way): that was all theirs.
-    $oldWay = $insurer !== null && $s['insurer_amount'] === null && $s['price_min'] !== null;
+    // CAS, a row with only the list price (the earlier way): that was all theirs. Medoc's contract
+    // list has what the patient pays: Medoc's part stays to be written.
+    $oldWay = $insurer === 'cas' && $s['insurer_amount'] === null && $s['price_min'] !== null;
     $patientNow = $oldWay ? 0 : ($s['price_min'] === null ? null : (int) $s['price_min']);
     $insurerNow = $oldWay ? (int) $s['price_min'] : ($s['insurer_amount'] === null ? null : (int) $s['insurer_amount']);
     $preview = format_lei($s['price_min'] === null ? null : (int) $s['price_min'], (bool) $s['price_from'], $s['price_max'] === null ? null : (int) $s['price_max'], $s['unit']);
@@ -228,7 +229,7 @@ foreach ($rows as $i => $s) {
         . ($insurer !== null ? '' : '<label class="flex items-center gap-2 md:mt-6"><input type="checkbox" name="r[' . $id . '][from]" value="1"' . ($chk('from', (bool) $s['price_from']) ? ' checked' : '') . ' class="size-5 accent-actiune">de la</label>')
         . ($insurer !== null
             ? '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Plătește pacientul (lei)</span><input name="r[' . $id . '][min]" value="' . e($val('min', lei_input($patientNow))) . '" inputmode="decimal" placeholder="0" class="' . $cell . ' h-control cifre"' . $bad . '></label>'
-                . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Plătește ' . e($insurerName) . ' (lei)</span><input name="r[' . $id . '][ins]" value="' . e($val('ins', lei_input($insurerNow))) . '" inputmode="decimal" placeholder="0" class="' . $cell . ' h-control cifre"' . $bad . '></label>'
+                . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Plătește ' . e($insurerName) . ' (lei)</span><input name="r[' . $id . '][ins]" value="' . e($val('ins', lei_input($insurerNow))) . '" inputmode="decimal" placeholder="de scris" class="' . $cell . ' h-control cifre"' . $bad . '></label>'
             : '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Preț (lei)</span><input name="r[' . $id . '][min]" value="' . e($val('min', lei_input($s['price_min'] === null ? null : (int) $s['price_min']))) . '" inputmode="decimal" placeholder="la telefon" class="' . $cell . ' h-control cifre"' . $bad . '></label>'
                 . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Al doilea preț</span><input name="r[' . $id . '][max]" value="' . e($val('max', lei_input($s['price_max'] === null ? null : (int) $s['price_max']))) . '" inputmode="decimal" placeholder="opțional" class="' . $cell . ' h-control cifre"></label>')
         . '<label class="flex flex-col gap-1"><span class="text-mic text-discret">Laborator (lei)</span><input name="r[' . $id . '][lab]" value="' . e($val('lab', lei_input($s['lab_cost'] === null ? null : (int) $s['lab_cost']))) . '" inputmode="decimal" placeholder="fără" title="Costul obișnuit al laboratorului: se completează la procedură și în plan; nu apare pe site" class="' . $cell . ' h-control cifre"></label>'
@@ -255,7 +256,9 @@ foreach ($rows as $i => $s) {
         . implode('', array_map(static fn ($lid, $lname) => '<label class="flex w-36 flex-col gap-1"><span class="text-mic text-discret">' . e($lname) . ' (lei)</span><input name="r[' . $id . '][clinic][' . $lid . ']" value="' . e($in !== null ? (string) ($in['clinic'][$lid] ?? '') : lei_input(isset($clinicNow[$id][$lid]) ? (int) $clinicNow[$id][$lid] : null)) . '" inputmode="decimal" placeholder="' . e($s['price_min'] !== null ? lei_input((int) $s['price_min']) . ' (site)' : 'ca pe site') . '" class="' . $cell . ' h-control cifre"></label>', array_keys(admin_clinic_names()), admin_clinic_names()))
         . '</div>')
         . ($insurer !== null
-            ? '<p class="text-mic text-discret">La procedură: pacientul <span class="font-semibold text-cerneala cifre">' . e(lei((int) ($patientNow ?? 0))) . '</span> + ' . e($insurerName) . ' <span class="font-semibold text-cerneala cifre">' . e(lei((int) ($insurerNow ?? 0))) . '</span> = <span class="font-semibold text-cerneala cifre">' . e(lei((int) ($patientNow ?? 0) + (int) ($insurerNow ?? 0))) . '</span></p>'
+            ? ($insurerNow === null
+                ? '<p class="text-mic font-medium text-portocaliu">Scrieți cât plătește ' . e($insurerName) . ': până atunci, la procedură se scrie de mână.</p>'
+                : '<p class="text-mic text-discret">La procedură: pacientul <span class="font-semibold text-cerneala cifre">' . e(lei((int) ($patientNow ?? 0))) . '</span> + ' . e($insurerName) . ' <span class="font-semibold text-cerneala cifre">' . e(lei($insurerNow)) . '</span> = <span class="font-semibold text-cerneala cifre">' . e(lei((int) ($patientNow ?? 0) + $insurerNow)) . '</span></p>')
             : '<p class="text-mic text-discret">Pe site: <span class="font-semibold text-cerneala cifre">' . e($preview) . '</span>' . ((int) $s['public_visible'] === 0 ? ' · ascuns' : '') . '</p>')
         . '</li>';
 }

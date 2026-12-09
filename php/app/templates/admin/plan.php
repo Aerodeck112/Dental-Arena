@@ -192,7 +192,7 @@ if (is_post() && $manage) {
             // A CAS / Medoc service with nothing typed: the list price is what they settle.
             $svcInsurer = $svcRow && isset($svcRow['category_id']) ? (insurer_categories()[(string) db_value('SELECT name FROM categories WHERE id = ?', [(int) $svcRow['category_id']])] ?? null) : null;
             if ($it['insurer'] === '' && $svcInsurer !== null && trim($it['price']) === '' && trim($it['insurer_amount']) === '') {
-                [$patientPart, $insurerPart] = service_insurer_split($svcRow);
+                [$patientPart, $insurerPart] = service_insurer_split($svcRow, $svcInsurer);
                 $it['insurer'] = $svcInsurer;
                 $it['insurer_amount'] = $insurerPart > 0 ? lei_input($insurerPart) : '';
                 $it['price'] = lei_input($patientPart);
