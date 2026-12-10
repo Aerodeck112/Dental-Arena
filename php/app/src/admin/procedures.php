@@ -267,14 +267,18 @@ function service_insurer_amount(array $service, string $insurer): int
 
 /**
  * A service of the CAS / Medoc lists: [what the patient pays, what CAS / Medoc settles], in bani.
+ * The patient's part not written in the list (a CAS row with only CAS's amount, as at first): null,
+ * to be written at the procedure (a proteză CAS: 655 CAS, the patient 1.145, not 0).
  *
- * @return array{0:int,1:int}
+ * @return array{0:?int,1:int}
  */
 function service_insurer_split(array $service, string $insurer): array
 {
-    $price = $service['price_min'] !== null ? (int) $service['price_min'] : 0;
     $theirs = service_insurer_amount($service, $insurer);
-    return ($service['insurer_amount'] ?? null) === null && $insurer !== 'medoc' ? [0, $theirs] : [$price, $theirs];
+    if (($service['insurer_amount'] ?? null) === null && $insurer !== 'medoc') {
+        return [null, $theirs];
+    }
+    return [$service['price_min'] !== null ? (int) $service['price_min'] : null, $theirs];
 }
 
 /**

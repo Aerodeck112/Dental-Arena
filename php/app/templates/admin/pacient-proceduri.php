@@ -93,7 +93,7 @@ if (is_post() && $writable) {
             [$patientPart, $insurerPart] = service_insurer_split($service, $serviceInsurer);
             $v['insurer'] = $serviceInsurer;
             $v['insurer_amount'] = $insurerPart > 0 ? lei_input($insurerPart) : '';
-            $v['price'] = lei_input($patientPart);
+            $v['price'] = $patientPart !== null ? lei_input($patientPart) : '';
         }
         $insurer = isset(PROC_INSURERS[$v['insurer']]) ? $v['insurer'] : null;
         try {
@@ -114,6 +114,10 @@ if (is_post() && $writable) {
         }
         if ($price === null) {
             $errors['price'] = 'Scrieți prețul (0 pentru o procedură fără plată).';
+        }
+        // Decontată: what the patient pays on top is written (0 if nothing), never taken as 0 by itself.
+        if ($insurer !== null && trim($v['price']) === '') {
+            $errors['price'] = 'Scrieți cât plătește pacientul în plus față de ' . PROC_INSURERS[$insurer] . ' (0 dacă nimic).';
         }
         // A work with laboratory costs in the price list (Polident 250, Restore 450…): the laboratory
         // must be chosen, and its cost comes from the list (on a change, only if the laboratory changed).
@@ -347,11 +351,15 @@ $opts = static function (string $selected) use ($priceList, $priceClinic, $clini
             $shown = $s['clinics'][$priceClinic] ?? $s['price'];
             // CAS / Medoc with the patient's price and theirs (data-decont-lista; Medoc's contract
             // list is the patient's price, Medoc's part to be written).
-            $split = isset($insurerCats[$cat]) && ($s['ins'] !== null || $insurerCats[$cat] === 'medoc');
-            $theirs = $split ? (int) ($s['ins'] ?? 0) : 0;
-            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . ($s['lab'] > 0 ? ' data-lab="' . e(lei_input($s['lab'])) . '"' : '') . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '') . ($split ? ' data-decont-lista="' . e($theirs > 0 ? lei_input($theirs) : '') . '"' : '') . lab_prices_attr($labPrices[(int) $sid] ?? [])
+            // A CAS row with only CAS's amount: the patient's part to be written (data-pret empty).
+            $split = isset($insurerCats[$cat]);
+            $onlyTheirs = $split && $s['ins'] === null && $insurerCats[$cat] === 'cas';
+            $theirs = $split ? (int) ($onlyTheirs ? ($s['price'] ?? 0) : ($s['ins'] ?? 0)) : 0;
+            $patientPrice = $onlyTheirs ? null : $s['price'];
+            $shown = $onlyTheirs ? null : $shown;
+            $out .= '<option value="' . $sid . '" data-pret="' . e($patientPrice !== null ? lei_input($patientPrice) : '') . '"' . ($s['lab'] > 0 ? ' data-lab="' . e(lei_input($s['lab'])) . '"' : '') . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '') . ($split ? ' data-decont-lista="' . e($theirs > 0 ? lei_input($theirs) : '') . '"' : '') . lab_prices_attr($labPrices[(int) $sid] ?? [])
                 . implode('', array_map(static fn ($lid, $pr) => ' data-pret-' . (int) $lid . '="' . e(lei_input((int) $pr)) . '"', array_keys($s['clinics']), $s['clinics']))
-                . ((string) $sid === $selected ? ' selected' : '') . '>' . e($s['name'] . ($split ? ' · pacientul ' . lei((int) ($shown ?? 0)) . ($theirs > 0 ? ' + ' . PROC_INSURERS[$insurerCats[$cat]] . ' ' . lei($theirs) : '') : ($shown !== null ? ' · ' . lei((int) $shown) : ''))) . '</option>';
+                . ((string) $sid === $selected ? ' selected' : '') . '>' . e($s['name'] . ($split ? ' · pacientul ' . ($shown !== null ? lei((int) $shown) : 'de scris') . ($theirs > 0 ? ' + ' . PROC_INSURERS[$insurerCats[$cat]] . ' ' . lei($theirs) : '') : ($shown !== null ? ' · ' . lei((int) $shown) : ''))) . '</option>';
         }
         $out .= '</optgroup>';
     }
@@ -409,6 +417,8 @@ $procForm = static function (array $v, string $op, ?int $id) use ($labOptions, $
         . select_field('insurer', 'Decontat prin', ['' => '— (fără decont)'] + PROC_INSURERS, ['id' => "field-insurer{$sid}", 'value' => $v['insurer'], 'optional' => true])
         . text_field('insurer_amount', 'Suma decontată (lei)', ['id' => "field-insurer_amount{$sid}", 'value' => $v['insurer_amount'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Cât plătește CAS / Medoc pentru procedură.', 'error' => $id === null ? $err('insurer_amount') : null])
         . '<div class="flex items-end pb-2">' . checkbox_field('done', 'Procedura e efectuată', ['id' => "field-done{$sid}", 'checked' => $v['done'] === '1']) . '</div>'
+        // CAS / Medoc: the work's total, the patient's part + theirs (admin.js).
+        . '<p data-total-decont="#field-price' . $sid . ',#field-insurer' . $sid . ',#field-insurer_amount' . $sid . '" class="text-mic font-medium text-discret sm:col-span-2 lg:col-span-4" aria-live="polite" hidden></p>'
         . ($id === null ? $ledgerPick : '')
         . '</div>'
         . text_field('notes', 'Observații', ['id' => "field-notes{$sid}", 'value' => $v['notes'], 'optional' => true, 'maxlength' => 500])

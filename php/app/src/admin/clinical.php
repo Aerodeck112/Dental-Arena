@@ -122,10 +122,13 @@ function service_select(string $name, string $label, ?int $value, array $o = [])
             $price = $s['price_min'] !== null ? (int) $s['price_min'] : null;
             // CAS / Medoc with the patient's price (data-pret) and theirs (data-decont-lista; Medoc's
             // contract list is the patient's price, Medoc's part to be written).
-            $split = isset($insurerCats[$cat]) && ($s['insurer_amount'] !== null || $insurerCats[$cat] === 'medoc');
-            $theirs = $split ? (int) ($s['insurer_amount'] ?? 0) : 0;
+            // A CAS row with only CAS's amount: the patient's part to be written (data-pret empty).
+            $split = isset($insurerCats[$cat]);
+            $onlyTheirs = $split && $s['insurer_amount'] === null && $insurerCats[$cat] === 'cas';
+            $theirs = $split ? (int) ($onlyTheirs ? ($price ?? 0) : ($s['insurer_amount'] ?? 0)) : 0;
+            $price = $onlyTheirs ? null : $price;
             $html .= '<option value="' . (int) $s['id'] . '" data-pret="' . e(lei_input($price)) . '" data-denumire="' . e($s['name']) . '"' . (isset($insurerCats[$cat]) ? ' data-decont="' . e($insurerCats[$cat]) . '"' : '') . ($split ? ' data-decont-lista="' . e($theirs > 0 ? lei_input($theirs) : '') . '"' : '') . ((int) ($s['lab_cost'] ?? 0) > 0 ? ' data-lab="' . e(lei_input((int) $s['lab_cost'])) . '"' : '') . (isset($labPrices[(int) $s['id']]) ? lab_prices_attr($labPrices[(int) $s['id']]) : '') . ((int) $s['id'] === $value ? ' selected' : '') . '>'
-                . e($s['name'] . ($split ? ' · pacientul ' . format_amount($price ?? 0) . ' lei' . ($theirs > 0 ? ' + ' . PROC_INSURERS[$insurerCats[$cat]] . ' ' . format_amount($theirs) . ' lei' : '') : ($price !== null ? ' · ' . format_amount($price) . ' lei' : ''))) . '</option>';
+                . e($s['name'] . ($split ? ' · pacientul ' . ($price !== null ? format_amount($price) . ' lei' : 'de scris') . ($theirs > 0 ? ' + ' . PROC_INSURERS[$insurerCats[$cat]] . ' ' . format_amount($theirs) . ' lei' : '') : ($price !== null ? ' · ' . format_amount($price) . ' lei' : ''))) . '</option>';
         }
         $html .= '</optgroup>';
     }

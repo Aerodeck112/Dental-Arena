@@ -195,7 +195,7 @@ if (is_post() && $manage) {
                 [$patientPart, $insurerPart] = service_insurer_split($svcRow, $svcInsurer);
                 $it['insurer'] = $svcInsurer;
                 $it['insurer_amount'] = $insurerPart > 0 ? lei_input($insurerPart) : '';
-                $it['price'] = lei_input($patientPart);
+                $it['price'] = $patientPart !== null ? lei_input($patientPart) : '';
             }
             $insurer = isset(PROC_INSURERS[$it['insurer']]) ? $it['insurer'] : null;
             $insurerAmount = 0;
@@ -217,6 +217,10 @@ if (is_post() && $manage) {
             }
             if ($price === null && !isset($errors['price'])) {
                 $errors['price'] = 'Scrieți prețul.';
+            }
+            // Decontată: what the patient pays on top is written (0 if nothing), never taken as 0 by itself.
+            if ($insurer !== null && trim($it['price']) === '') {
+                $errors['price'] = 'Scrieți cât plătește pacientul în plus față de ' . PROC_INSURERS[$insurer] . ' (0 dacă nimic).';
             }
             $lab = 0;
             try {
@@ -450,6 +454,7 @@ if ($manage && plan_open($plan['status'])) {
         // Settled in part by CAS / Medoc: who and how much (added to Raport încasări when done).
         . select_field('insurer', 'Decontat prin', ['' => '— (fără decont)'] + PROC_INSURERS, ['id' => 'field-insurer', 'value' => $it['insurer'], 'optional' => true, 'class' => 'md:col-span-3'])
         . text_field('insurer_amount', 'Suma decontată (lei)', ['id' => 'field-insurer_amount', 'value' => $it['insurer_amount'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $err('insurer_amount'), 'class' => 'md:col-span-3', 'hint' => 'Cât plătește CAS / Medoc pentru lucrare.'])
+        . '<p data-total-decont="#field-price,#field-insurer,#field-insurer_amount" class="text-mic font-medium text-discret md:col-span-12" aria-live="polite" hidden></p>'
         . '<div class="flex flex-wrap gap-3 md:col-span-12"><button type="submit" class="' . e(btn('primary')) . '">' . ($editItem ? 'Salvați lucrarea' : icon('plus', 18) . 'Adăugați lucrarea') . '</button>'
         . ($editItem ? '<a href="' . e("{$base}/{$planId}") . '" class="' . e(btn('text')) . '">Renunțați</a>' : '') . '</div></form></section>';
 }

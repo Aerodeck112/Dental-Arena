@@ -326,6 +326,30 @@
     return s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + s[1] + "\u00a0lei";
   }
 
+  // CAS / Medoc (data-total-decont="price,kind,amount"): under the amounts, the work's total — what
+  // the patient pays on top plus what CAS / Medoc settles (a proteză: 1.145 + 655 = 1.800 lei).
+  Array.prototype.forEach.call(document.querySelectorAll("[data-total-decont]"), function (out) {
+    var f = out.getAttribute("data-total-decont").split(",").map(function (q) { return document.querySelector(q); });
+    if (!f[0] || !f[1] || !f[2]) return;
+    var show = function () {
+      if (!f[1].value) {
+        out.hidden = true;
+        return;
+      }
+      var who = f[1].options[f[1].selectedIndex].textContent.trim();
+      var p = bani(f[0].value.trim());
+      var a = bani(f[2].value.trim());
+      out.hidden = false;
+      out.classList.toggle("text-portocaliu", p === null);
+      out.textContent = p === null
+        ? "Scrieți la „Prețul” cât plătește pacientul în plus (0 dacă nimic); " + who + " plătește " + (a !== null ? lei(a) : "suma decontată") + "."
+        : "Total lucrare: " + lei(p + (a || 0)) + " = pacientul " + lei(p) + " + " + who + " " + lei(a || 0) + ".";
+    };
+    f.forEach(function (x) { x.addEventListener("input", show); });
+    // Filled in by the price list (change of service or clinic): after it.
+    document.addEventListener("change", function () { setTimeout(show, 0); });
+    show();
+  });
   // A service picked from the price list fills in the price and the description (when untouched).
   Array.prototype.forEach.call(document.querySelectorAll("select[data-serviciu]"), function (sel) {
     sel.addEventListener("change", function () {
