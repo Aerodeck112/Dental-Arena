@@ -92,7 +92,7 @@ function text_area(string $name, string $label, array $o = []): string
         . '</div>';
 }
 
-/** @param array<string,string> $options value → label */
+/** @param array<string,string> $options value → label; $o as text_field (attrs: extra attributes) */
 function select_field(string $name, string $label, array $options, array $o = []): string
 {
     $id = $o['id'] ?? "field-{$name}";
@@ -113,7 +113,7 @@ function select_field(string $name, string $label, array $options, array $o = []
             'aria-invalid' => $error ? 'true' : null,
             'aria-describedby' => $describedBy !== '' ? $describedBy : null,
             'class' => input_classes('h-control cursor-pointer appearance-none pr-11'),
-        ]) . '>' . $html . '</select>'
+        ] + ($o['attrs'] ?? [])) . '>' . $html . '</select>'
         . icon('chevron-down', 20, 'pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-discret') . '</span>'
         . field_error("{$id}-error", $error)
         . '</div>';

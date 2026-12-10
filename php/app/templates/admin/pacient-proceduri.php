@@ -115,6 +115,20 @@ if (is_post() && $writable) {
         if ($price === null) {
             $errors['price'] = 'Scrieți prețul (0 pentru o procedură fără plată).';
         }
+        // A work with laboratory costs in the price list (Polident 250, Restore 450…): the laboratory
+        // must be chosen, and its cost comes from the list (on a change, only if the laboratory changed).
+        $labList = $service && ($service['id'] ?? null) !== null ? (service_lab_prices([(int) $service['id']])[(int) $service['id']] ?? []) : [];
+        $pick = admin_int($v['lab_id']);
+        $sameWork = $edit !== null && (int) ($edit['service_id'] ?? 0) === (int) ($service['id'] ?? -1);
+        // An older procedure of the same work, written without a laboratory: it stays as it was.
+        if ($labList !== [] && !($sameWork && $pick === null && empty($edit['lab_id']))) {
+            if ($pick === null || !isset($labList[$pick])) {
+                $errors['lab_id'] = 'Alegeți laboratorul: ' . implode(', ', array_map(static fn ($l) => labs_list()[$l] ?? '', array_keys($labList))) . '.';
+            } elseif (!$sameWork || (int) ($edit['lab_id'] ?? 0) !== $pick) {
+                $lab = $labList[$pick];
+            }
+            $v['lab_new'] = '';
+        }
         $pct = str_replace(',', '.', trim($v['discount']));
         if ($pct !== '' && (!is_numeric($pct) || (float) $pct < 0 || (float) $pct > 100)) {
             $errors['discount'] = 'Reducerea este între 0 și 100%.';
@@ -316,7 +330,8 @@ $clinicLists = array_intersect_key(clinic_service_lists(), array_flip($allowed))
 // Medoc and the like (not on the site): offered at every clinic, also next to Luduș's own list.
 $panelLists = procedure_panel_lists($priceList);
 $insurerCats = insurer_categories();
-$opts = static function (string $selected) use ($priceList, $priceClinic, $clinicLists, $names, $panelLists, $insurerCats): string {
+$labPrices = service_lab_prices();
+$opts = static function (string $selected) use ($priceList, $priceClinic, $clinicLists, $names, $panelLists, $insurerCats, $labPrices): string {
     $out = '<option value="">Alegeți din lista de prețuri…</option>';
     foreach ($clinicLists as $lid => $items) {
         $out .= '<optgroup label="' . e('Lista ' . ($names[$lid] ?? '')) . '" data-clinica="' . (int) $lid . '">';
@@ -334,7 +349,7 @@ $opts = static function (string $selected) use ($priceList, $priceClinic, $clini
             // list is the patient's price, Medoc's part to be written).
             $split = isset($insurerCats[$cat]) && ($s['ins'] !== null || $insurerCats[$cat] === 'medoc');
             $theirs = $split ? (int) ($s['ins'] ?? 0) : 0;
-            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . ($s['lab'] > 0 ? ' data-lab="' . e(lei_input($s['lab'])) . '"' : '') . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '') . ($split ? ' data-decont-lista="' . e($theirs > 0 ? lei_input($theirs) : '') . '"' : '')
+            $out .= '<option value="' . $sid . '" data-pret="' . e($s['price'] !== null ? lei_input($s['price']) : '') . '"' . ($s['lab'] > 0 ? ' data-lab="' . e(lei_input($s['lab'])) . '"' : '') . (isset($insurerCats[$cat]) ? ' data-decont="' . $insurerCats[$cat] . '"' : '') . ($split ? ' data-decont-lista="' . e($theirs > 0 ? lei_input($theirs) : '') . '"' : '') . lab_prices_attr($labPrices[(int) $sid] ?? [])
                 . implode('', array_map(static fn ($lid, $pr) => ' data-pret-' . (int) $lid . '="' . e(lei_input((int) $pr)) . '"', array_keys($s['clinics']), $s['clinics']))
                 . ((string) $sid === $selected ? ' selected' : '') . '>' . e($s['name'] . ($split ? ' · pacientul ' . lei((int) ($shown ?? 0)) . ($theirs > 0 ? ' + ' . PROC_INSURERS[$insurerCats[$cat]] . ' ' . lei($theirs) : '') : ($shown !== null ? ' · ' . lei((int) $shown) : ''))) . '</option>';
         }
@@ -385,8 +400,10 @@ $procForm = static function (array $v, string $op, ?int $id) use ($labOptions, $
         . text_field('discount', 'Reducere (%)', ['id' => "field-discount{$sid}", 'value' => $v['discount'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $id === null ? $err('discount') : null])
         // Next to the price, the laboratory of the work (protetică, implantologie): its cost, and which
         // laboratory, from the list or a new one, added to the list.
-        . text_field('lab', 'Laborator (lei)', ['id' => "field-lab{$sid}", 'value' => $v['lab'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Costul laboratorului; se scade din preț la Încasări medici.'])
-        . '<div class="flex flex-col gap-1.5">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + $labOptions + ['nou' => '+ Laborator nou…'], ['id' => "field-lab_id{$sid}", 'value' => $v['lab_id'], 'optional' => true])
+        // A work with laboratory costs in the price list: only „Laboratorul” (required), its cost
+        // filled in by itself (admin.js hides „Laborator (lei)”).
+        . '<div data-lab-cost-camp>' . text_field('lab', 'Laborator (lei)', ['id' => "field-lab{$sid}", 'value' => $v['lab'], 'inputmode' => 'decimal', 'optional' => true, 'hint' => 'Costul laboratorului; se scade din preț la Încasări medici.']) . '</div>'
+        . '<div class="flex flex-col gap-1.5">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + $labOptions + ['nou' => '+ Laborator nou…'], ['id' => "field-lab_id{$sid}", 'value' => $v['lab_id'], 'optional' => true, 'error' => $id === null ? $err('lab_id') : null, 'attrs' => ['data-laborator-pentru' => "#field-service_id{$sid}", 'data-lab-cost' => "#field-lab{$sid}", 'data-lab-obligatoriu' => true]])
         . '<input name="lab_new" value="' . e($v['lab_new']) . '" maxlength="80" placeholder="Numele laboratorului nou" aria-label="Numele laboratorului nou" data-arata-cand="#field-lab_id' . $sid . '=nou"' . ($v['lab_id'] === 'nou' ? '' : ' hidden') . ' class="' . e(input_classes('h-control')) . '"></div>'
         // CAS / Medoc: who pays the rest and how much (filled in from their list).
         . select_field('insurer', 'Decontat prin', ['' => '— (fără decont)'] + PROC_INSURERS, ['id' => "field-insurer{$sid}", 'value' => $v['insurer'], 'optional' => true])

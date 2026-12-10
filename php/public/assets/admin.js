@@ -241,6 +241,70 @@
     };
     select.addEventListener("change", sync);
   });
+  // A work with the laboratories' costs in the price list (data-laboratoare on its option: lab id →
+  // cost): the laboratory select offers only those, each with its cost, the cost is filled in from
+  // the one chosen and „Laborator (lei)” is hidden (data-lab-cost-camp). With data-lab-obligatoriu
+  // (a procedure) the laboratory must be chosen. Another work: every laboratory, as before.
+  Array.prototype.forEach.call(document.querySelectorAll("select[data-laborator-pentru]"), function (labSel) {
+    var work = document.querySelector(labSel.getAttribute("data-laborator-pentru"));
+    if (!work) return;
+    var cost = document.querySelector(labSel.getAttribute("data-lab-cost") || "#nimic");
+    var box = cost ? cost.closest("[data-lab-cost-camp]") : null;
+    var must = labSel.hasAttribute("data-lab-obligatoriu");
+    var label = document.querySelector('label[for="' + labSel.id + '"] span');
+    var all = Array.prototype.map.call(labSel.options, function (o) { return [o.value, o.textContent]; });
+    var prices = null;
+    var setCost = function (value) {
+      if (!cost) return;
+      cost.value = value;
+      cost.setAttribute("data-auto", value);
+    };
+    var sync = function (first) {
+      var opt = work.options[work.selectedIndex];
+      var next = null;
+      try {
+        next = opt && opt.getAttribute("data-laboratoare") ? JSON.parse(opt.getAttribute("data-laboratoare")) : null;
+      } catch (e) {
+        next = null;
+      }
+      if (!next && !prices) return;
+      var keep = labSel.value;
+      var had = prices;
+      prices = next;
+      labSel.textContent = "";
+      var add = function (v, t) {
+        var o = document.createElement("option");
+        o.value = v;
+        o.textContent = t;
+        labSel.appendChild(o);
+      };
+      if (prices) {
+        add("", "Alegeți laboratorul…");
+        all.forEach(function (a) {
+          if (prices[a[0]] !== undefined) add(a[0], a[1] + " · " + prices[a[0]] + " lei");
+        });
+        var ids = Object.keys(prices);
+        labSel.value = prices[keep] !== undefined ? keep : ids.length === 1 ? ids[0] : "";
+        // On opening a saved one, its cost stays as written; otherwise the list's.
+        if (!(first && labSel.value === keep)) setCost(labSel.value ? prices[labSel.value] : "");
+      } else {
+        all.forEach(function (a) { add(a[0], a[1]); });
+        labSel.value = keep;
+        if (had && cost && cost.getAttribute("data-auto") === cost.value) setCost("");
+      }
+      labSel.required = must && !!prices;
+      if (label) label.hidden = labSel.required;
+      if (box) box.hidden = !!prices;
+      // The new laboratory's name field (data-arata-cand) follows.
+      if (!first) labSel.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    labSel.addEventListener("change", function () {
+      if (prices && cost) setCost(labSel.value ? prices[labSel.value] || "" : "");
+    });
+    // After the price list's own filling in (fillPrice), which empties the general cost.
+    work.addEventListener("change", function () { setTimeout(function () { sync(false); }, 0); });
+    sync(true);
+  });
   // Print pages: the „Tipăriți” button.
   Array.prototype.forEach.call(document.querySelectorAll("[data-tipareste]"), function (b) {
     b.addEventListener("click", function () {

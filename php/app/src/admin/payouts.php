@@ -249,6 +249,32 @@ function payout_doctor_rates(int $doctorId, float $tierRate, array $rules): arra
     return $out;
 }
 
+/**
+ * Each work's laboratory cost at each laboratory (Servicii și prețuri), for the active laboratories:
+ * service id → [laboratory id → cost in bani], in the laboratories' order.
+ *
+ * @param list<int>|null $serviceIds only these services (null: all)
+ * @return array<int,array<int,int>>
+ */
+function service_lab_prices(?array $serviceIds = null): array
+{
+    if ($serviceIds === []) {
+        return [];
+    }
+    $out = [];
+    $where = $serviceIds !== null ? ' AND p.service_id IN (' . implode(',', array_map('intval', $serviceIds)) . ')' : '';
+    foreach (db_all('SELECT p.service_id, p.lab_id, p.cost FROM service_lab_prices p JOIN labs l ON l.id = p.lab_id WHERE l.active = 1' . $where . ' ORDER BY l.sort_order, l.name') as $r) {
+        $out[(int) $r['service_id']][(int) $r['lab_id']] = (int) $r['cost'];
+    }
+    return $out;
+}
+
+/** The laboratory costs of a work as data for the forms (admin.js): {"lab id": "250", …}. */
+function lab_prices_attr(array $prices): string
+{
+    return $prices === [] ? '' : ' data-laboratoare="' . e((string) json_encode(array_map(static fn ($c) => lei_input($c), array_combine(array_map('strval', array_keys($prices)), $prices)), JSON_FORCE_OBJECT)) . '"';
+}
+
 /** The laboratories for a procedure's form: id → name (the active ones). */
 function labs_list(): array
 {

@@ -222,6 +222,13 @@ if (is_post() && $manage) {
             try {
                 // Left empty on a new work: the service's usual laboratory cost (Servicii și prețuri).
                 $lab = parse_lei($it['lab']) ?? ($editItem === null ? (int) ($svcRow['lab_cost'] ?? 0) : 0);
+                // A laboratory chosen with its cost in the price list (Polident 250, Restore 450…), the
+                // cost left empty or another laboratory chosen: the list's cost.
+                $labPick = admin_int($it['lab_id']);
+                $labList = $svcRow ? (service_lab_prices([(int) $svcRow['id']])[(int) $svcRow['id']] ?? []) : [];
+                if ($labPick !== null && isset($labList[$labPick]) && (trim($it['lab']) === '' || $editItem === null || (int) ($editItem['lab_id'] ?? 0) !== $labPick)) {
+                    $lab = $labList[$labPick];
+                }
             } catch (InvalidArgumentException $e) {
                 $errors['lab'] = 'Costul laboratorului este o sumă în lei, de exemplu 450.';
             }
@@ -437,8 +444,8 @@ if ($manage && plan_open($plan['status'])) {
             . text_field('discount', 'Reducere (lei)', ['value' => $it['discount'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $err('discount'), 'class' => 'md:col-span-3'])
             : '<input type="hidden" name="quantity" value="' . e($it['quantity']) . '"><input type="hidden" name="price" value="' . e($it['price']) . '"><input type="hidden" name="discount" value="' . e($it['discount']) . '">')
         // The laboratory (protetică, implantologie): only in the panel, not on the plan for the patient.
-        . text_field('lab', 'Laborator (lei)', ['id' => 'field-lab', 'value' => $it['lab'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $err('lab'), 'class' => 'md:col-span-3', 'hint' => 'Costul laboratorului; se scade din preț la Încasări medici.'])
-        . '<div class="flex flex-col gap-1.5 md:col-span-3">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + labs_list() + ['nou' => '+ Laborator nou…'], ['id' => 'field-lab_id', 'value' => $it['lab_id'], 'optional' => true])
+        . '<div data-lab-cost-camp class="md:col-span-3">' . text_field('lab', 'Laborator (lei)', ['id' => 'field-lab', 'value' => $it['lab'], 'inputmode' => 'decimal', 'optional' => true, 'error' => $err('lab'), 'hint' => 'Costul laboratorului; se scade din preț la Încasări medici.']) . '</div>'
+        . '<div class="flex flex-col gap-1.5 md:col-span-3">' . select_field('lab_id', 'Laboratorul', ['' => '—'] + labs_list() + ['nou' => '+ Laborator nou…'], ['id' => 'field-lab_id', 'value' => $it['lab_id'], 'optional' => true, 'attrs' => ['data-laborator-pentru' => '#field-service_id', 'data-lab-cost' => '#field-lab']])
         . '<input name="lab_new" value="' . e($it['lab_new']) . '" maxlength="80" placeholder="Numele laboratorului nou" aria-label="Numele laboratorului nou" data-arata-cand="#field-lab_id=nou"' . ($it['lab_id'] === 'nou' ? '' : ' hidden') . ' class="' . e(input_classes('h-control')) . '"></div>'
         // Settled in part by CAS / Medoc: who and how much (added to Raport încasări when done).
         . select_field('insurer', 'Decontat prin', ['' => '— (fără decont)'] + PROC_INSURERS, ['id' => 'field-insurer', 'value' => $it['insurer'], 'optional' => true, 'class' => 'md:col-span-3'])
