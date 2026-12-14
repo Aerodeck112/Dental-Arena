@@ -507,8 +507,17 @@ dialog.da-overlay::backdrop {
     text-decoration: none;
     color: inherit;
   }
-  table, figure, img, [data-print="intreg"] {
+  /* A long table (a treatment plan, a report) continues on the next page instead of leaving the
+     first one almost empty; a row is not cut in two and the header repeats on every page. */
+  figure, img, tr, [data-print="intreg"] {
     break-inside: avoid;
+  }
+  thead {
+    display: table-header-group;
+  }
+  /* The totals only once, at the end (not at the bottom of every page). */
+  tfoot {
+    display: table-row-group;
   }
   h1, h2, h3 {
     break-after: avoid;
