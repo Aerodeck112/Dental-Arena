@@ -35,15 +35,19 @@ $link = 'inline-flex min-h-control items-center font-medium text-link underline 
 // On a phone each tile is one row (label, then the number on the right); from sm, two tiles side by side.
 $tile = 'apasat flex min-h-14 items-center justify-between gap-3 rounded-control border border-linie-control bg-suprafata px-4 py-2 text-control sm:min-h-[4.5rem] sm:flex-col sm:items-start sm:justify-center sm:gap-0 sm:px-3 text-cerneala transition-colors duration-150 hover:border-cerneala hover:bg-menta-pal';
 
-$body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link, $tile, $first, $online): void {
+// Winter holidays (1 December – 15 January): the hat, the snow and the holiday section.
+$winter = winter_on() ? winter_schedule() : null;
+
+$body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link, $tile, $first, $online, $winter): void {
     ?>
 <section aria-labelledby="titlu-acasa" class="px-3 pt-1 sm:px-4">
   <div class="relative isolate grid overflow-hidden rounded-mare bg-padure text-white lg:min-h-[min(88svh,920px)] lg:grid-cols-12">
     <div class="relative order-1 aspect-[4/3] sm:aspect-[16/9] lg:order-2 lg:col-span-5 lg:aspect-auto">
       <?= photo($img['acasa.principala'], '(min-width: 1024px) 42vw, 100vw', true, '', '50% 42%') ?>
     </div>
-    <div class="order-2 flex flex-col justify-end px-6 pt-10 pb-28 sm:px-10 lg:order-1 lg:col-span-7 lg:px-16 lg:pt-28 lg:pb-36">
-      <?= art('pereche', 'mb-8 w-48 text-menta sm:w-60 lg:mb-12 lg:w-72') ?>
+    <?php if ($winter !== null) { ?><span aria-hidden="true" class="da-zapada z-[1]"></span><?php } ?>
+    <div class="relative z-[2] order-2 flex flex-col justify-end px-6 pt-10 pb-28 sm:px-10 lg:order-1 lg:col-span-7 lg:px-16 lg:pt-28 lg:pb-36">
+      <?= $winter !== null ? winter_art('mb-6 w-48 text-menta sm:w-60 lg:mb-10 lg:w-72') : art('pereche', 'mb-8 w-48 text-menta sm:w-60 lg:mb-12 lg:w-72') ?>
       <h1 id="titlu-acasa" class="font-display text-mega">
         <?php foreach ($home['hero']['lines'] as $line) { ?><span class="block"><?= e($line) ?></span><?php } ?>
       </h1>
@@ -85,6 +89,55 @@ $body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link
     </section>
   </div>
 </section>
+
+<?php if ($winter !== null) {
+    $year = winter_end()->format('Y'); ?>
+<section id="sarbatori" aria-labelledby="sarbatori-titlu" class="scroll-mt-28 pt-sectiune">
+  <div class="<?= CONTAINER ?>">
+    <div class="grid gap-10 rounded-mare bg-menta-pal p-6 sm:p-10 lg:grid-cols-12 lg:gap-12 lg:p-14">
+      <div class="lg:col-span-7">
+        <?= winter_art('w-52 text-padure sm:w-64') ?>
+        <p class="mt-8 inline-flex items-center gap-2 text-control font-semibold text-padure"><?= winter_flake('size-5') ?>Sărbători de iarnă</p>
+        <h2 id="sarbatori-titlu" class="mt-3 <?= $h2 ?>">Crăciun fericit și un <?= e($year) ?> cu zâmbete</h2>
+        <p class="mt-6 max-w-[52ch] text-lead text-discret">Vă mulțumim pentru încrederea de anul acesta. Vă dorim sărbători liniștite alături de cei dragi și un an nou cu sănătate și cu multe motive de zâmbit.</p>
+        <div class="mt-10 flex flex-wrap gap-3">
+          <a href="/programare" class="<?= e(btn('primary')) ?>"><?= $online ? 'Alegeți o oră în ianuarie' : 'Programați-vă pentru ianuarie' ?></a>
+        </div>
+      </div>
+      <div class="lg:col-span-5">
+        <div class="rounded-panou bg-suprafata p-6 shadow-float sm:p-8">
+          <h3 class="font-display text-nume text-cerneala">Programul de sărbători</h3>
+          <div class="mt-5 flex flex-col divide-y divide-linie">
+            <?php foreach ($winter as $w) { ?>
+            <div class="py-5 first:pt-0 last:pb-0">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <p class="text-control font-semibold text-cerneala"><?= e($w['clinic']['shortName']) ?></p>
+                <a href="<?= e(tel_href($w['clinic']['phone'])) ?>" class="telefon text-mic font-medium text-link underline underline-offset-[0.2em] hover:decoration-2"><?= e(format_phone($w['clinic']['phone'])) ?></a>
+              </div>
+              <?php if ($w['closed'] !== []) { ?>
+              <p class="mt-2 text-corp text-cerneala">Închis: <span class="font-semibold"><?= e(implode(', ', $w['closed'])) ?></span></p>
+              <?php if ($w['back'] !== null) { ?><p class="mt-1 text-mic text-discret">Din <?= e(day_label($w['back'])) ?>, programul obișnuit.</p><?php } ?>
+              <?php } else { ?>
+              <p class="mt-2 text-corp text-cerneala">Lucrăm după programul obișnuit.</p>
+              <?php } ?>
+            </div>
+            <?php } ?>
+          </div>
+          <p class="mt-6 border-t border-linie pt-4 text-mic text-discret"><?= $online ? 'Programarea online merge și în zilele libere: alegeți de pe site o oră liberă din ianuarie.' : 'Ne puteți lăsa oricând o cerere pe site; vă sunăm în prima zi de lucru.' ?></p>
+        </div>
+        <div class="mt-8 border-l-2 border-mustar pl-5">
+          <p class="text-control font-semibold text-cerneala">Trei sfaturi pentru zilele de sărbătoare</p>
+          <ul class="mt-3 flex list-disc flex-col gap-2 pl-5 text-corp text-cerneala marker:text-mustar-text">
+            <li>După cozonac și prăjituri, un pahar cu apă îndepărtează zahărul până la periaj.</li>
+            <li>Periajul de seară rămâne, chiar și în noaptea de Revelion.</li>
+            <li>Nucile se sparg cu spărgătorul și sticlele se deschid cu desfăcătorul, nu cu dinții.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<?php } ?>
 
 <section aria-labelledby="ce-tratam" class="pt-sectiune">
   <div class="<?= CONTAINER ?>">

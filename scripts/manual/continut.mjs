@@ -182,6 +182,7 @@ export const absente = (rol) => ({
   titlu: "Absențe și zile libere",
   html: `
 <p>${b("Absențe și zile libere")} (în meniu) ține concediile, cursurile și orele blocate ale medicilor${rol === "medic" ? "" : ", și zilele în care o clinică e închisă"}. Sărbătorile legale (inclusiv Paștele și Rusaliile ortodoxe) sunt știute automat și apar jos în pagină.</p>
+${rol === "medic" ? "" : `<p>De sărbătorile de iarnă (1 decembrie – 15 ianuarie) prima pagină a site-ului arată singură ${b("Programul de sărbători")} al fiecărei clinici: sărbătorile legale plus zilele puse aici ca ${b("Clinica întreagă (închisă)")}, pe zile întregi.</p>`}
 ${img("absente", "Absențele și zilele libere.")}
 ${pasi([
   rol === "medic" ? "Alegeți clinica (sau „La toate clinicile”) și tipul: concediu, formare / curs, interval blocat." : `Alegeți ${b("Un medic")} (și medicul) sau ${b("Clinica întreagă (închisă)")}, clinica și tipul: concediu, formare / curs, interval blocat, zi liberă.`,

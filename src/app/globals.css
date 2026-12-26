@@ -450,6 +450,53 @@
   }
 }
 
+/* Winter holidays (1 December – 15 January, php/app/src/sarbatori.php): light snow over the home
+   page's hero. Two layers of tiled dots that slide down (transform only); none with reduced motion. */
+@keyframes da-ninge {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--da-ninge-x, 0px), var(--da-ninge-y), 0); }
+}
+@utility da-zapada {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -360px -60px 0;
+    background-repeat: repeat;
+    animation: da-ninge linear infinite;
+    will-change: transform;
+  }
+  &::before {
+    --da-ninge-y: 180px;
+    --da-ninge-x: 20px;
+    background-size: 180px 180px;
+    background-image:
+      radial-gradient(circle at 20px 30px, rgb(255 255 255 / .55) 1.2px, transparent 1.8px),
+      radial-gradient(circle at 110px 80px, rgb(255 255 255 / .45) 1px, transparent 1.6px),
+      radial-gradient(circle at 60px 140px, rgb(255 255 255 / .5) 1.3px, transparent 1.9px),
+      radial-gradient(circle at 150px 20px, rgb(255 255 255 / .4) 1px, transparent 1.6px);
+    animation-duration: 22s;
+  }
+  &::after {
+    --da-ninge-y: 360px;
+    --da-ninge-x: -40px;
+    background-size: 360px 360px;
+    background-image:
+      radial-gradient(circle at 70px 60px, rgb(255 255 255 / .8) 2px, transparent 2.8px),
+      radial-gradient(circle at 250px 170px, rgb(255 255 255 / .7) 2.4px, transparent 3.2px),
+      radial-gradient(circle at 160px 300px, rgb(255 255 255 / .75) 1.8px, transparent 2.6px);
+    animation-duration: 16s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
 /* Native <dialog> backdrop for Dialog and Drawer. */
 dialog.da-overlay::backdrop {
   background: rgb(19 36 29 / .45);

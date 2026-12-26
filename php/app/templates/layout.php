@@ -31,6 +31,7 @@ function render_page(string $body, array $meta, string $jsonLd = '', bool $chrom
 <a href="#continut" class="sr-only z-[60] rounded-control bg-suprafata px-4 py-3 font-medium text-cerneala shadow-float focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Salt la conținut</a>
 <?php if ($chrome) { ?>
 <div class="flex min-h-dvh flex-col">
+<?php winter_bar(); ?>
 <?php site_header($path); ?>
 <main id="continut" tabindex="-1" class="flex-1 outline-none">
 <?= $body ?>
