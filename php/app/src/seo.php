@@ -204,3 +204,95 @@ function physician_ld(array $d): array
         'knowsAbout' => 'Stomatologie',
     ], static fn ($v) => $v !== null);
 }
+
+// ── Google and SEO (Setări → Google și SEO) ─────────────────────────────────────────────────
+
+const GOOGLE_DEFAULTS = [
+    'search_console' => '', 'bing' => '', 'ga4' => '', 'gtm' => '', 'ads' => '', 'ads_label' => '',
+    'home_title' => '', 'home_description' => '',
+];
+
+/** The codes saved in Setări → Google și SEO. */
+function google_settings(): array
+{
+    $s = setting('google');
+    return array_merge(GOOGLE_DEFAULTS, is_array($s) ? array_intersect_key($s, GOOGLE_DEFAULTS) : []);
+}
+
+/**
+ * The ID out of what was pasted: the ID itself or the whole snippet Google gives (the gtag or Tag
+ * Manager code, the <meta> tag of Search Console). '' for nothing pasted, null when no ID is in it.
+ */
+function google_extract(string $kind, string $in): ?string
+{
+    $in = trim($in);
+    if ($in === '') {
+        return '';
+    }
+    $ids = ['ga4' => '/\bG-[A-Z0-9]{4,15}\b/i', 'gtm' => '/\bGTM-[A-Z0-9]{4,12}\b/i', 'ads' => '/\bAW-\d{6,15}\b/i'];
+    if (isset($ids[$kind])) {
+        return preg_match($ids[$kind], $in, $m) ? strtoupper($m[0]) : null;
+    }
+    if ($kind === 'ads_label') {
+        return preg_match('#\b(AW-\d{6,15})/([A-Za-z0-9_-]{4,60})#i', $in, $m) ? strtoupper($m[1]) . '/' . $m[2] : null;
+    }
+    // Search Console / Bing: the content of the <meta> tag, or the code alone.
+    if (preg_match('/content\s*=\s*["\']([^"\']+)["\']/i', $in, $m)) {
+        $in = trim($m[1]);
+    }
+    return preg_match('/^[A-Za-z0-9_-]{6,100}$/', $in) ? $in : null;
+}
+
+/** A booking or a message just sent: the next page tells Google (when the visitor agreed). */
+function conversion_mark(string $what): void
+{
+    session_begin();
+    $_SESSION['da_conversie'] = $what;
+}
+
+function conversion_take(): ?string
+{
+    if (session_status() !== PHP_SESSION_ACTIVE && !isset($_COOKIE['da_sesiune'])) {
+        return null;
+    }
+    session_begin();
+    $what = $_SESSION['da_conversie'] ?? null;
+    unset($_SESSION['da_conversie']);
+    return is_string($what) ? $what : null;
+}
+
+/**
+ * In the <head> of the public pages: the site verifications (Search Console, Bing) and, for
+ * site.js, the Google codes. Analytics, Tag Manager and Ads are loaded by site.js only after the
+ * visitor agrees to them in the cookie banner (Statistici / Marketing).
+ */
+function google_head(): string
+{
+    $g = google_settings();
+    $out = '';
+    if ($g['search_console'] !== '') {
+        $out .= '<meta name="google-site-verification" content="' . e($g['search_console']) . "\">\n";
+    }
+    if ($g['bing'] !== '') {
+        $out .= '<meta name="msvalidate.01" content="' . e($g['bing']) . "\">\n";
+    }
+    $cfg = array_filter(['ga4' => $g['ga4'], 'gtm' => $g['gtm'], 'ads' => $g['ads'], 'adsLabel' => $g['ads_label']]);
+    if ($cfg !== [] && !is_test_site()) {
+        $event = conversion_take();
+        if ($event !== null) {
+            $cfg['event'] = $event;
+        }
+        $out .= '<script id="da-google" type="application/json">' . json_encode($cfg, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . "</script>\n";
+    }
+    return $out;
+}
+
+/** Which consent groups the cookie banner offers for the Google codes. */
+function google_consent_groups(): array
+{
+    $g = google_settings();
+    return [
+        'statistici' => $g['ga4'] !== '' || $g['gtm'] !== '',
+        'marketing' => $g['ads'] !== '' || $g['gtm'] !== '',
+    ];
+}

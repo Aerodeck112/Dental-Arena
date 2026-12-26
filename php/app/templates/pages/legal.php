@@ -10,6 +10,41 @@ $docKey = ['/termeni-si-conditii' => 'termeni', '/politica-de-confidentialitate'
 $doc = content("legal.{$docKey}");
 $values = legal_values();
 
+// Google Analytics / Ads put in Setări → Google și SEO: the cookie policy says so (they load only
+// after consent, in the banner's „Statistici” / „Marketing”).
+$groups = google_consent_groups();
+if ($docKey === 'cookies' && ($groups['statistici'] || $groups['marketing'])) {
+    $doc['intro'] = str_replace(' Nu folosim cookie-uri de analiză sau de publicitate.', ' Cookie-urile de statistici și de marketing ale Google le punem doar dacă le acceptați.', $doc['intro']);
+    $doc['description'] = 'Ce cookie-uri folosește site-ul Dental Arena: cele necesare și, doar cu acordul dumneavoastră, statistici, marketing, harta Google și postările de pe Facebook.';
+    $rows = [];
+    if ($groups['statistici']) {
+        $rows[] = ['_ga, _ga_*', 'Statistici (Google Analytics)', 'Numără vizitele și paginile citite, fără să vă identifice. Doar dacă acceptați „Statistici”.', 'până la 2 ani'];
+    }
+    if ($groups['marketing']) {
+        $rows[] = ['_gcl_*', 'Marketing (Google Ads)', 'Arată dacă ați ajuns pe site dintr-o reclamă Google și dacă ați făcut apoi o programare. Doar dacă acceptați „Marketing”.', '90 de zile'];
+    }
+    $items = array_values(array_filter([
+        $groups['statistici'] ? 'Statistici: Google Analytics ne arată câți vizitatori are site-ul, din ce oraș aproximativ, de pe ce dispozitiv și ce pagini citesc. Nu vedem cine sunteți.' : null,
+        $groups['marketing'] ? 'Marketing: Google Ads ne arată dacă reclamele noastre aduc vizitatori și programări.' : null,
+    ]));
+    foreach ($doc['sections'] as $i => $sec) {
+        if ($sec['id'] === 'lista') {
+            foreach ($sec['blocks'] as $j => $b) {
+                if ($b['kind'] === 'table') {
+                    $doc['sections'][$i]['blocks'][$j]['rows'] = array_merge($b['rows'], $rows);
+                }
+            }
+        }
+    }
+    $google = ['id' => 'google', 'title' => 'Statistici și reclame (Google)', 'blocks' => [
+        ['kind' => 'p', 'text' => 'Folosim servicii Google doar dacă le acceptați în bannerul de cookie-uri sau la „Setări cookie-uri”. Fără acord, ele nu se încarcă deloc.'],
+        ['kind' => 'ul', 'items' => $items],
+        ['kind' => 'p', 'text' => 'Datele sunt prelucrate de Google Ireland Limited, conform politicii Google (policies.google.com/technologies/cookies). Vă puteți retrage oricând acordul de la „Setări cookie-uri”, în subsolul site-ului.'],
+    ]];
+    $at = array_search('facebook', array_column($doc['sections'], 'id'), true);
+    array_splice($doc['sections'], $at === false ? count($doc['sections']) : $at + 1, 0, [$google]);
+}
+
 $body = capture(function () use ($doc, $values, $docKey): void {
     $updated = format_date($doc['updated']);
     ?>

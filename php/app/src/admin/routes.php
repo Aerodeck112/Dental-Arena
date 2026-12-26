@@ -90,6 +90,7 @@ $routes = [
     '#^/admin/tablete$#' => ['tablete', 'config'],
     '#^/admin/actualizare$#' => ['actualizare', 'config'],
     '#^/admin/setari/chat$#' => ['setari-chat', 'config'],
+    '#^/admin/setari/google$#' => ['setari-google', 'config'],
     '#^/admin/chat$#' => ['chat', null],
     '#^/admin/chat/(\d+)$#' => ['chat-conversatie', null],
     '#^/admin/documente/(\d+)$#' => ['document', null],

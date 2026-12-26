@@ -74,6 +74,7 @@ if (is_post() && in_array(post('op'), ['rezerva', 'apel'], true)) {
             notify_new_lead($id);
             session_begin();
             $_SESSION['programare_trimisa'] = 'Am primit rugămintea. Vă sunăm în cel mult o zi lucrătoare, în intervalul ales.';
+            conversion_mark('programare');
             redirect('/programare#cerere');
         }
     } else {
@@ -121,6 +122,7 @@ if (is_post() && in_array(post('op'), ['rezerva', 'apel'], true)) {
                 $to = $clinic['email'] ?: (string) setting('notify_email');
                 @send_mail($to, 'Programare nouă pe site: ' . $v('name'), "O programare nouă, făcută de pacient pe site:\n\n" . $v('name') . ', ' . format_phone($v('phone')) . "\n" . slot_label(['start' => $a['starts_at'], 'location_id' => (int) $a['location_id'], 'doctor_id' => (int) $a['doctor_id']]) . "\nMotiv: {$reason['label']}\n" . ($notes ? implode("\n", $notes) . "\n" : '') . "\nÎn calendar: " . absolute_url('/admin/programari/' . $ids['appointment_id']) . "\n", $v('email') ?: null);
                 send_queue_after_response();
+                conversion_mark('programare');
                 redirect('/programare?confirmare=' . appointment_token($a));
             } catch (DomainException $e) {
                 $wizardErrors['slot'] = 'Ora aleasă tocmai a fost ocupată. Alegeți alta, vă rugăm: celelalte date au rămas completate.';
@@ -145,6 +147,7 @@ if (is_post() && !in_array(post('op'), ['rezerva', 'apel'], true)) {
     $r = submit_lead('programare');
     if ($r['ok']) {
         $_SESSION['programare_trimisa'] = $r['message'];
+        conversion_mark('programare');
         redirect('/programare#cerere', 303);
     }
     $errors = $r['errors'];

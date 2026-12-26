@@ -251,12 +251,18 @@ function sticky_call_bar(): void
 /** The cookie banner: hidden until site.js finds no saved choice (cookie da_consent). */
 function cookie_banner(): void
 {
+    // Statistici / Marketing: only with a Google code in Setări → Google și SEO.
+    $groups = google_consent_groups();
     ?>
-<div id="cookie-uri" role="region" aria-labelledby="cookie-uri-titlu" aria-describedby="cookie-uri-text" tabindex="-1" data-print="ascuns" hidden
+<div id="cookie-uri"<?= $groups['statistici'] || $groups['marketing'] ? ' data-google' : '' ?> role="region" aria-labelledby="cookie-uri-titlu" aria-describedby="cookie-uri-text" tabindex="-1" data-print="ascuns" hidden
   class="da-rise fixed inset-x-3 z-50 max-h-[calc(100dvh-7rem)] overflow-y-auto outline-none bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-margine md:right-auto md:w-[34rem] rounded-panou border border-linie bg-suprafata p-5 text-cerneala shadow-float sm:p-6">
   <h2 id="cookie-uri-titlu" class="text-h3 font-semibold">Cookie-uri</h2>
   <p id="cookie-uri-text" class="mt-2 text-corp">
+    <?php if ($groups['statistici'] || $groups['marketing']) { ?>
+    Folosim cookie-urile fără de care site-ul nu funcționează. Doar cu acordul dumneavoastră: <?= e(implode(', ', array_filter([$groups['statistici'] ? 'statistici despre vizite (Google Analytics)' : null, $groups['marketing'] ? 'măsurarea reclamelor (Google Ads)' : null, 'harta Google', 'postările de pe Facebook']))) ?>.
+    <?php } else { ?>
     Folosim doar cookie-urile fără de care site-ul nu funcționează. Harta Google și postările de pe Facebook pot seta cookie-uri proprii, de aceea le încărcăm doar cu acordul dumneavoastră.
+    <?php } ?>
     <a href="/politica-cookies" class="text-link underline underline-offset-[0.2em] hover:decoration-2">Politica cookies</a>
   </p>
   <fieldset data-cookie-panel hidden class="mt-4 flex flex-col gap-3 border-t border-linie pt-4">
@@ -268,6 +274,18 @@ function cookie_banner(): void
       </div>
       <p class="shrink-0 text-mic font-medium text-discret">Întotdeauna active</p>
     </div>
+    <?php if ($groups['statistici']) { ?>
+    <label class="flex items-start gap-3">
+      <input type="checkbox" name="statistici" class="mt-1 size-5 shrink-0 accent-actiune">
+      <span><span class="block font-semibold">Statistici</span><span class="block text-mic text-discret">Google Analytics: câți vizitatori are site-ul și ce pagini citesc, fără să știm cine sunteți.</span></span>
+    </label>
+    <?php } ?>
+    <?php if ($groups['marketing']) { ?>
+    <label class="flex items-start gap-3">
+      <input type="checkbox" name="marketing" class="mt-1 size-5 shrink-0 accent-actiune">
+      <span><span class="block font-semibold">Marketing</span><span class="block text-mic text-discret">Google Ads: aflăm dacă reclamele noastre aduc programări.</span></span>
+    </label>
+    <?php } ?>
     <label class="flex items-start gap-3">
       <input type="checkbox" name="harti" class="mt-1 size-5 shrink-0 accent-actiune">
       <span><span class="block font-semibold">Hărți Google</span><span class="block text-mic text-discret">Afișează harta fiecărei clinici. Google poate seta atunci cookie-uri proprii.</span></span>

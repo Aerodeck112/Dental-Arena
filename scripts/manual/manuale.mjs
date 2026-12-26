@@ -62,7 +62,7 @@ const MANUALE = [
     capitole: [
       C.despre("suportul tehnic (VITIM)"), C.intrare(), C.rolVitim(),
       parte("Configurarea"),
-      C.setari(), C.utilizatori(), C.setariMesaje(), C.setariAi(), C.setariProgramari(), C.setariChat(), C.tableta("vitim"), C.echipa(), C.servicii(),
+      C.setari(), C.utilizatori(), C.setariMesaje(), C.setariAi(), C.setariProgramari(), C.setariChat(), C.setariGoogle(), C.tableta("vitim"), C.echipa(), C.servicii(),
       parte("Întreținerea"),
       C.intretinere(), C.jurnal(), C.siteul(), C.intrebari("vitim"),
     ],

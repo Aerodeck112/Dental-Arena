@@ -17,6 +17,7 @@ function render_page(string $body, array $meta, string $jsonLd = '', bool $chrom
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <?= render_head_meta($meta) ?>
+<?= google_head() ?>
 <link rel="preload" href="/assets/fonts/red-hat-text-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/forum-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="<?= e(asset('/assets/site.css')) ?>">

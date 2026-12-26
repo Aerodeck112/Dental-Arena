@@ -16,6 +16,7 @@ if (is_post()) {
     if ($r['ok']) {
         // Kept in the session for the next GET (a key of its own, so the panel's flash messages stay).
         $_SESSION['contact_trimis'] = $r['message'];
+        conversion_mark('contact');
         redirect('/contact#scrieti-ne', 303);
     }
     $errors = $r['errors'];

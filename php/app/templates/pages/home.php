@@ -237,4 +237,6 @@ $body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link
 });
 
 $ld = json_ld(...array_merge(organization_ld(), array_map('dentist_ld', array_values(clinics()))));
-render_page($body, page_meta(['title' => $home['title'], 'description' => $home['description'], 'path' => '/', 'absoluteTitle' => true]), $ld);
+// The title and the description on Google, when written in Setări → Google și SEO.
+$seo = google_settings();
+render_page($body, page_meta(['title' => $seo['home_title'] !== '' ? $seo['home_title'] : $home['title'], 'description' => $seo['home_description'] !== '' ? $seo['home_description'] : $home['description'], 'path' => '/', 'absoluteTitle' => true]), $ld);

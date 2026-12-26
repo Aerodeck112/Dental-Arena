@@ -592,7 +592,7 @@ ${atentie("Pe WhatsApp, Meta cere un șablon aprobat (vezi capitolul despre mesa
 export const setari = () => ({
   titlu: "Setări: clinicile și firmele lor, Facebook, modulele, acordurile",
   html: `
-<p>${b("Setări")} (doar VITIM). Sus sunt butoanele spre celelalte setări: Mesaje, Asistentul AI, Tablete de semnare, Programări online, Chatul de pe site, Actualizare.</p>
+<p>${b("Setări")} (doar VITIM). Sus sunt butoanele spre celelalte setări: Mesaje, Asistentul AI, Tablete de semnare, Programări online, Chatul de pe site, Google și SEO, Actualizare.</p>
 ${img("setari", "Setările generale.")}
 ${tabel(["Secțiunea", "Ce conține"], [
   ["Pagina de Facebook", "Adresa paginii clinicii și dacă postările ei apar pe prima pagină a site-ului (secțiunea „Ce mai facem”). Vizitatorul le vede după ce acceptă cookie-urile Facebook."],
@@ -911,6 +911,7 @@ ${tabel(["Doar VITIM", "Unde"], [
   ["Cheia Anthropic, modelul AI", "Setări → Asistentul AI"],
   ["Programarea online pe site", "Setări → Programări online"],
   ["Chatul de pe site", "Setări → Chatul de pe site"],
+  ["Codurile Google (Search Console, Analytics, Tag Manager, Ads), titlul pe Google", "Setări → Google și SEO"],
   ["Tabletele de semnare", "Setări → Tablete de semnare"],
   ["Actualizarea site-ului dintr-o arhivă ZIP", "Setări → Actualizare"],
 ])}
@@ -945,4 +946,21 @@ export const setariChat = () => ({
 <p>${b("Setări")} → ${b("Chatul de pe site")}: pornit/oprit, modelul AI, modul programărilor (<strong>cerere</strong>, confirmată de recepție la telefon, sau <strong>direct în calendar</strong>, după un cod primit prin SMS, care cere SMS-urile pornite), limita zilnică de conversații și după câte zile se șterg. Durata programărilor, cât de devreme și cu câte zile înainte se iau din Programări online.</p>
 ${img("setari-chat", "Setările chatului.")}
 ${atentie("Chatul propune ore doar pentru medicii care au program completat (Echipa → medic → „Unde și când lucrează”). Cheia API Anthropic trebuie salvată înainte, în Setări → Asistentul AI.")}`,
+});
+
+export const setariGoogle = () => ({
+  titlu: "Google și SEO",
+  html: `
+<p>${b("Setări")} → ${b("Google și SEO")}: codurile Google ale site-ului. În fiecare câmp puteți lipi fie doar ID-ul, fie tot codul primit de la Google: panoul găsește singur ID-ul. Sub câmp scrie „Pus pe site” cu ID-ul găsit.</p>
+${tabel(["Câmpul", "De unde îl luați"], [
+  ["Google Search Console", "search.google.com/search-console → adăugați dentalarena.ro → metoda „Etichetă HTML” → copiați eticheta <meta …>, salvați aici, apoi apăsați „Verificați” acolo."],
+  ["Bing Webmaster Tools", "La fel, eticheta <meta name=\"msvalidate.01\" …> (opțional)."],
+  ["Google Analytics 4", "analytics.google.com → Admin → Fluxuri de date → site-ul → ID-ul de măsurare (G-…)."],
+  ["Google Tag Manager", "tagmanager.google.com → ID-ul containerului (GTM-…). Doar dacă cineva vă administrează etichetele acolo."],
+  ["Google Ads", "ads.google.com → Instrumente → Eticheta Google → ID-ul (AW-…)."],
+  ["Conversia la programare", "Google Ads → Obiective → Conversii → acțiunea → „send_to”: AW-…/… . Se trimite după o programare făcută pe site."],
+  ["Titlul și descrierea", "Cum apare pagina principală în rezultatele Google. Gol = textele de acum ale site-ului."],
+])}
+<p>Harta site-ului pentru Search Console (Indexare → Sitemapuri) este <strong>dentalarena.ro/sitemap.xml</strong> și se actualizează singură.</p>
+${atentie("Analytics, Tag Manager și Ads se încarcă doar după ce vizitatorul acceptă în bannerul de cookie-uri („Statistici”, „Marketing”), cum cere GDPR. Cine refuză nu apare în statistici. Politica cookies se completează singură cu cookie-urile Google. Pe site-ul de test codurile nu se încarcă.")}`,
 });
