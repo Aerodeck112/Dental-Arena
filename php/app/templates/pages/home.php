@@ -114,9 +114,15 @@ $body = capture(function () use ($home, $img, $childPrices, $doctors, $h2, $link
                 <p class="text-control font-semibold text-cerneala"><?= e($w['clinic']['shortName']) ?></p>
                 <a href="<?= e(tel_href($w['clinic']['phone'])) ?>" class="telefon text-mic font-medium text-link underline underline-offset-[0.2em] hover:decoration-2"><?= e(format_phone($w['clinic']['phone'])) ?></a>
               </div>
-              <?php if ($w['closed'] !== []) { ?>
-              <p class="mt-2 text-corp text-cerneala">Închis: <span class="font-semibold"><?= e(implode(', ', $w['closed'])) ?></span></p>
-              <?php if ($w['back'] !== null) { ?><p class="mt-1 text-mic text-discret">Din <?= e(day_label($w['back'])) ?>, programul obișnuit.</p><?php } ?>
+              <?php if ($w['periods'] !== []) { ?>
+              <ul class="mt-3 flex flex-col gap-3">
+                <?php foreach ($w['periods'] as $per) { ?>
+                <li>
+                  <p class="text-corp text-cerneala"><?php if ($per['now']) { ?><span class="mr-2 inline-flex rounded-full bg-mustar-pal px-2 py-0.5 align-[0.1em] text-mic font-semibold text-mustar-text">Acum</span><?php } ?>Închis <span class="font-semibold"><?= e($per['range']) ?></span></p>
+                  <?php if ($per['back'] !== null) { ?><p class="mt-0.5 text-mic text-discret">Ne revedem <?= e(day_label($per['back'])) ?>.</p><?php } ?>
+                </li>
+                <?php } ?>
+              </ul>
               <?php } else { ?>
               <p class="mt-2 text-corp text-cerneala">Lucrăm după programul obișnuit.</p>
               <?php } ?>

@@ -61,19 +61,26 @@ function winter_range(string $a, string $b): string
 }
 
 /**
- * Each clinic's days closed from today to 15 January: the legal holidays and the clinic's whole
- * days off (Absențe și zile libere → clinica), only on the days it is normally open (its hours in
- * Setări, or Monday–Friday when none are set), and the first normal day after them.
+ * Each clinic's closed periods that are not over yet, up to 15 January: the legal holidays and the
+ * clinic's whole days off (Absențe și zile libere → clinica). A period is the closed days the
+ * clinic would normally be open (its hours in Setări, or Monday–Friday when none are set), joined
+ * over the days it is closed anyway, and shown with its real first and last day (23 decembrie –
+ * 3 ianuarie, as entered in the panel) and the day it opens again.
  *
- * @return list<array{clinic: array, closed: list<string>, back: ?string}>
+ * @return list<array{clinic: array, periods: list<array{range: string, back: ?string, now: bool}>}>
  */
 function winter_schedule(): array
 {
     require_once APP_DIR . '/src/booking.php';
     $today = new DateTimeImmutable('today');
     $end = winter_end();
+    // Back far enough to find where a closure that already started began.
+    $from = $today->modify('-60 days');
     $hours = location_hours();
-    $holidays = array_flip(array_merge(ro_holidays((int) $today->format('Y')), ro_holidays((int) $end->format('Y'))));
+    $holidays = [];
+    for ($y = (int) $from->format('Y'); $y <= (int) $end->format('Y'); $y++) {
+        $holidays += array_flip(ro_holidays($y));
+    }
     $out = [];
     foreach (clinics() as $c) {
         if ($c['id'] === null) {
@@ -81,13 +88,12 @@ function winter_schedule(): array
         }
         $id = (int) $c['id'];
         $open = static fn (DateTimeImmutable $d) => ($hours[$id] ?? []) !== [] ? isset($hours[$id][(int) $d->format('N')]) : (int) $d->format('N') <= 5;
-        // Whole days the clinic is closed (a closure that covers the day from 00:00 to 24:00).
-        $off = [];
         try {
-            $rows = db_all('SELECT starts_at, ends_at FROM time_off WHERE doctor_id IS NULL AND location_id = ? AND starts_at < ? AND ends_at > ?', [$id, $end->modify('+1 day')->format('Y-m-d 00:00:00'), $today->format('Y-m-d 00:00:00')]);
+            $rows = db_all('SELECT starts_at, ends_at FROM time_off WHERE doctor_id IS NULL AND location_id = ? AND starts_at < ? AND ends_at > ?', [$id, $end->modify('+40 days')->format('Y-m-d 00:00:00'), $from->format('Y-m-d 00:00:00')]);
         } catch (Throwable $e) {
             $rows = [];
         }
+        // Closed the whole day: a legal holiday, or a closure from 00:00 to 24:00.
         $closed = static function (DateTimeImmutable $d) use ($holidays, $rows): bool {
             if (isset($holidays[$d->format('Y-m-d')])) {
                 return true;
@@ -99,28 +105,19 @@ function winter_schedule(): array
             }
             return false;
         };
-        // Runs of closed days; the days the clinic is closed anyway (weekend) join two runs.
+        // Runs of closed working days; the days off in between (weekend) do not break a run.
         $runs = [];
         $cur = null;
-        for ($d = $today; $d <= $end; $d = $d->modify('+1 day')) {
+        for ($d = $from; $d <= $end; $d = $d->modify('+1 day')) {
             if (!$open($d)) {
                 continue;
             }
             if ($closed($d)) {
-                if ($cur !== null && $cur['next'] === $d->format('Y-m-d')) {
-                    $cur['to'] = $d->format('Y-m-d');
+                if ($cur === null) {
+                    $cur = ['from' => $d, 'to' => $d];
                 } else {
-                    if ($cur !== null) {
-                        $runs[] = $cur;
-                    }
-                    $cur = ['from' => $d->format('Y-m-d'), 'to' => $d->format('Y-m-d')];
+                    $cur['to'] = $d;
                 }
-                // The next day it would be open: a closed one then continues the run.
-                $n = $d->modify('+1 day');
-                while (!$open($n) && $n <= $end) {
-                    $n = $n->modify('+1 day');
-                }
-                $cur['next'] = $n->format('Y-m-d');
             } elseif ($cur !== null) {
                 $runs[] = $cur;
                 $cur = null;
@@ -129,18 +126,32 @@ function winter_schedule(): array
         if ($cur !== null) {
             $runs[] = $cur;
         }
-        $back = null;
-        if ($runs !== []) {
-            $d = new DateTimeImmutable(end($runs)['to']);
-            for ($i = 0; $i < 30; $i++) {
+        $periods = [];
+        foreach ($runs as $r) {
+            // The days around it that are closed too (a holiday or the closure on a weekend).
+            $a = $r['from'];
+            while (!$open($a->modify('-1 day')) && $closed($a->modify('-1 day'))) {
+                $a = $a->modify('-1 day');
+            }
+            $b = $r['to'];
+            while (!$open($b->modify('+1 day')) && $closed($b->modify('+1 day'))) {
+                $b = $b->modify('+1 day');
+            }
+            if ($b < $today) {
+                continue;
+            }
+            $back = null;
+            $d = $r['to'];
+            for ($i = 0; $i < 60; $i++) {
                 $d = $d->modify('+1 day');
                 if ($open($d) && !$closed($d)) {
                     $back = $d->format('Y-m-d');
                     break;
                 }
             }
+            $periods[] = ['range' => winter_range($a->format('Y-m-d'), $b->format('Y-m-d')), 'back' => $back, 'now' => $a <= $today];
         }
-        $out[] = ['clinic' => $c, 'closed' => array_map(static fn ($r) => winter_range($r['from'], $r['to']), $runs), 'back' => $back];
+        $out[] = ['clinic' => $c, 'periods' => $periods];
     }
     return $out;
 }
